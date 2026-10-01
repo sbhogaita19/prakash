@@ -1,0 +1,21 @@
+{
+  "appId": "app.prakash.mobile",
+  "appName": "Prakash",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https",
+    "hostname": "prakash.app.local"
+  },
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "style": "DARK"
+    },
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_prakash",
+      "iconColor": "#7FD1AE"
+    }
+  }
+}
