@@ -17,5 +17,6 @@
       "smallIcon": "ic_stat_prakash",
       "iconColor": "#7FD1AE"
     }
-  }
+  },
+  "loggingBehavior": "none"
 }

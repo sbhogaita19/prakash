@@ -13,5 +13,6 @@ export PRAKASH_KEYSTORE_PASSWORD
 npm run sync
 (cd android && ./gradlew assembleRelease)
 APK=android/app/build/outputs/apk/release/app-release.apk
+node scripts/check-manifest.mjs "$APK"   # fails the build if anything beyond READ_STEPS + the five app permissions is present
 "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$APK" | grep -E "Signer #1 certificate (DN|SHA-256)"
 echo "Built: $APK"

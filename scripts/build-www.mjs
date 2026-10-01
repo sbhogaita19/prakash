@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'www');
-const extra = ['prakash-native.js'];
+const extra = ['prakash-native.js', 'prakash-health.js', 'privacypolicy.html'];
 const files = ['index.html', 'manifest.webmanifest', 'prakash-om-favicon.png', 'prakash-om-192.png', 'prakash-om-512.png', 'prakash-favicon.png', 'prakash-icon-192.png', 'prakash-icon-512.png', 'icon.svg'];
 
 rmSync(out, { recursive: true, force: true });
@@ -21,13 +21,36 @@ for (const f of files) {
 const IS_NATIVE = '(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())';
 const patches = [
   // Native adapter script (navigator.share for files, native save). Loaded before the app script.
-  ["</head>", '<script src="prakash-native.js"></script>\n</head>'],
+  ["</head>", '<script src="prakash-native.js"></script>\n<script src="prakash-health.js"></script>\n</head>'],
   // download(): a blob: anchor download does nothing in a WebView. On native, go through the share sheet.
   ["function download(name, blob) { const a = document.createElement('a');",
    "function download(name, blob) { if (window.__nativeSaveFile) return window.__nativeSaveFile(name, blob); const a = document.createElement('a');"],
   // bk-dl: wait for the save to finish before saying it worked; a cancelled share is not a saved backup.
   ["on('bk-dl', () => { if (!backupReady) return; download(backupReady.name, backupReady.blob); backupDone(); toast('Backup downloaded.'); });",
    "on('bk-dl', () => { if (!backupReady) return; Promise.resolve(download(backupReady.name, backupReady.blob)).then(() => { backupDone(); toast('Backup downloaded.'); }).catch(e => { if (e && e.name === 'AbortError') return; toast('The backup was not saved. Try again.'); }); });"],
+  // ---- Health (steps only). PH.steps(day, record) = the display adapter: manual first, else imported.
+  // Readers that switch to it: the Move ring, the weekly summary, "Steps, day by day", the weekly/monthly report.
+  // NOT switched (stay manual-only by design): energy "out" estimate, the Gemini/Ask summary, the quick-add
+  // parser, the Activity page and its step sheet, and every target.
+  ["const useSteps = (+d.steps || 0) > 0 || !walk;",
+   "const es = PH.steps(k, d), useSteps = es.n > 0 || !walk;"],
+  ["v: +d.steps || 0, tg: showS() ? p.stepsTarget : null, sub: showS() ? 'of ' + big(p.stepsTarget) + ' steps' : 'steps', empty: 'tap to enter', tap: 'steps-enter' }",
+   "v: es.n, tg: showS() ? p.stepsTarget : null, sub: (showS() ? 'of ' + big(p.stepsTarget) + ' steps' : 'steps') + (es.src === 'imported' ? ' · imported' : ''), empty: 'tap to enter', tap: 'steps-enter' }"],
+  ["const stepDays = past.filter(x => (peekDay(x.dk) || {}).steps > 0), steps = stepDays.length ? stepDays.reduce((a, x) => a + peekDay(x.dk).steps, 0) / stepDays.length : null;",
+   "const stepDays = past.filter(x => PH.steps(x.dk, peekDay(x.dk)).n > 0), steps = stepDays.length ? stepDays.reduce((a, x) => a + PH.steps(x.dk, peekDay(x.dk)).n, 0) / stepDays.length : null;"],
+  ["const n = +((peekDay(dk) || {}).steps) || 0; if (!n) return line(dk, 'nothing logged');\n    steps.push(n); return line(dk, big(n));",
+   "const es = PH.steps(dk, peekDay(dk)), n = es.n; if (!n) return line(dk, 'nothing logged');\n    steps.push(n); return line(dk, big(n) + (es.src === 'imported' ? ' · imported' : ''));"],
+  ["const sd = days.filter(d => +d.steps > 0), sa = sd.length ? sum(sd, d => +d.steps) / sd.length : null,",
+   "const sd = past.map(k => PH.steps(k, peekDay(k)).n).filter(n => n > 0), sa = sd.length ? sum(sd, n => n) / sd.length : null,"],
+  // Steps sheet: say where the number came from; offer "use my own" / "use Health Connect's".
+  ['<button class="btn primary big" data-a="steps-save">Save</button>',
+   '${PH.stepsNote(k, d)}<button class="btn primary big" data-a="steps-save">Save</button>'],
+  // You tab: a quiet "Health" row and its screen.
+  ["    ['settings', 'Settings', 'What to show, units, Gemini, meditation music'],",
+   "    PH.row(),\n    ['settings', 'Settings', 'What to show, units, Gemini, meditation music'],"],
+  ["backup: backupHtml, about: aboutHtml }[v]", "backup: backupHtml, health: PH.view, about: aboutHtml }[v]"],
+  ["R.you = function () { const v = view.you;",
+   "PH.bindApp({ on, render, backBar, esc, big, toast, openSheet, closeSheet, confirmSheet, save, setSteps }); R.you = function () { const v = view.you;"],
   // Service worker: web only. Native updates are binary updates; a cache-first worker would trap old assets.
   ["<script>\nif ('serviceWorker' in navigator) {\n  // A new version takes over",
    "<script>\nif ('serviceWorker' in navigator && !" + IS_NATIVE + ") {\n  // A new version takes over"],
@@ -41,5 +64,5 @@ for (const [from, to] of patches) {
 writeFileSync(join(out, 'index.html'), html);
 // sw.js is deliberately NOT copied: native updates are binary updates, and a cache-first worker
 // would trap old assets. index.html registers sw.js only when present/allowed (guard added in a later step).
-copyFileSync(join(root, 'native', 'prakash-native.js'), join(out, 'prakash-native.js'));
+for (const f of extra) copyFileSync(join(root, 'native', f), join(out, f));
 console.log('www/ built: ' + (files.length + extra.length) + ' files');
