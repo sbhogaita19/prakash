@@ -68,3 +68,15 @@ test('the display adapter never mutates the saved day', () => {
   const d = { steps: 0 }, before = JSON.stringify(d); H.pick(d, { n: 9000 }, true, false, logged);
   assert.equal(JSON.stringify(d), before);
 });
+
+test('ring hint: only today, only when you typed a different number, never after "keep mine"', () => {
+  const imp = { n: 11152 };
+  assert.equal(H.hintFor({ steps: 9678, stepsSet: true }, imp, true, false, logged, true), 11152);
+  assert.equal(H.hintFor({ steps: 9678 }, imp, true, false, logged, false), 0);            // not today
+  assert.equal(H.hintFor({ steps: 11152 }, imp, true, false, logged, true), 0);            // same number: nothing to say
+  assert.equal(H.hintFor({}, imp, true, false, logged, true), 0);                          // nothing typed: imported is already shown
+  assert.equal(H.hintFor({ steps: 9678 }, imp, true, true, logged, true), 0);              // keep mine
+  assert.equal(H.hintFor({ steps: 9678 }, imp, false, false, logged, true), 0);            // disconnected
+  assert.equal(H.hintFor({ steps: 9678 }, undefined, true, false, logged, true), 0);       // nothing imported
+  assert.equal(H.hintFor({ steps: 0, stepsSet: true }, imp, true, false, logged, true), 11152);   // an explicit typed zero is still yours
+});

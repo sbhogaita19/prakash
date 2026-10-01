@@ -42,6 +42,8 @@ const patches = [
    "const es = PH.steps(dk, peekDay(dk)), n = es.n; if (!n) return line(dk, 'nothing logged');\n    steps.push(n); return line(dk, big(n) + (es.src === 'imported' ? ' · imported' : ''));"],
   ["const sd = days.filter(d => +d.steps > 0), sa = sd.length ? sum(sd, d => +d.steps) / sd.length : null,",
    "const sd = past.map(k => PH.steps(k, peekDay(k)).n).filter(n => n > 0), sa = sd.length ? sum(sd, n => n) / sd.length : null,"],
+  // Today: a quiet hint under the rings when Health Connect's total differs from the number you typed.
+  ['\n  <div class="rings3-facts">', '\n  ${PH.ringHint(k, d)}\n  <div class="rings3-facts">'],
   // Steps sheet: say where the number came from; offer "use my own" / "use Health Connect's".
   ['<button class="btn primary big" data-a="steps-save">Save</button>',
    '${PH.stepsNote(k, d)}<button class="btn primary big" data-a="steps-save">Save</button>'],

@@ -47,7 +47,16 @@
     return { n: +d.steps || 0, src: null, offer: imp && imp.n > 0 ? imp.n : 0 };
   }
 
-  var pure = { keyOf: keyOf, dayBounds: dayBounds, addDays: addDays, windowKeys: windowKeys, sumDay: sumDay, pick: pick, WINDOW_DAYS: WINDOW_DAYS };
+  // Today-only hint under the rings: Health Connect's total differs from the number you typed.
+  // Returns the imported number to offer, or 0 for no hint. Never when switched to "keep mine" for that day.
+  function hintFor(day, imp, enabled, hidden, isLogged, isToday) {
+    if (!isToday || !enabled || hidden || !imp || !(imp.n > 0)) return 0;
+    var d = day || {}, logged = isLogged ? isLogged(d) : (+d.steps > 0);
+    if (!logged) return 0;                       // nothing typed: the imported number is already the one shown
+    return (+d.steps || 0) === imp.n ? 0 : imp.n;
+  }
+
+  var pure = { hintFor: hintFor, keyOf: keyOf, dayBounds: dayBounds, addDays: addDays, windowKeys: windowKeys, sumDay: sumDay, pick: pick, WINDOW_DAYS: WINDOW_DAYS };
   if (typeof module !== 'undefined' && module.exports) { module.exports = pure; return; }
 
   /* ============ native runtime ============ */
@@ -173,6 +182,17 @@
       out = '<p class="small tiny">Health Connect has ' + ctx.big(pk.offer) + ' for this day.</p><button class="btn" data-a="health-adopt" data-k="' + e(k) + '" data-n="' + pk.offer + '">Use ' + ctx.big(pk.offer) + '</button>';
     }
     return out ? '<div class="stack" style="gap:8px">' + out + '</div>' : '';
+  };
+
+  PH.ringHint = function (k, d) {
+    if (!ctx) return '';
+    var s = load(), n = hintFor(d, s.steps[k], s.enabled, s.hidden[k], typeof root.stepsLogged === 'function' ? root.stepsLogged : null, k === todayKey());
+    if (!n) return '';
+    var e = ctx.esc;
+    return '<div style="margin:6px 0 0;text-align:center"><p class="tiny" style="margin:0">Health Connect has ' + ctx.big(n) + ' steps today.</p>' +
+      '<div style="display:flex;justify-content:center;gap:20px">' +
+      '<button class="link" style="min-height:44px;padding:0 8px" data-a="health-adopt" data-k="' + e(k) + '" data-n="' + n + '">Use that</button>' +
+      '<button class="link" style="min-height:44px;padding:0 8px" data-a="health-hide" data-k="' + e(k) + '">Keep mine</button></div></div>';
   };
 
   PH.row = function () { var s = load(); return ['health', 'Health', s.enabled ? (s.status === 'ok' ? 'Steps from Health Connect' : 'Connected, needs attention') : 'Steps from Health Connect, off']; };
