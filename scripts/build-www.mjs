@@ -30,7 +30,8 @@ const patches = [
    "on('bk-dl', () => { if (!backupReady) return; Promise.resolve(download(backupReady.name, backupReady.blob)).then(() => { backupDone(); toast('Backup downloaded.'); }).catch(e => { if (e && e.name === 'AbortError') return; toast('The backup was not saved. Try again.'); }); });"],
   // ---- Health (steps only). PH.steps(day, record) = the display adapter: manual first, else imported.
   // Readers that switch to it: the Move ring, the weekly summary, "Steps, day by day", the weekly/monthly report.
-  // NOT switched (stay manual-only by design): energy "out" estimate, the Gemini/Ask summary, the quick-add
+  // Energy "out" follows Health Connect first only when that switch is on (PH.energySteps). NOT switched
+  // (stay manual-only by design): the Gemini/Ask summary, the quick-add
   // parser, the Activity page and its step sheet, and every target.
   ["const useSteps = (+d.steps || 0) > 0 || !walk;",
    "const es = PH.steps(k, d), useSteps = es.n > 0 || !walk;"],
@@ -42,6 +43,11 @@ const patches = [
    "const es = PH.steps(dk, peekDay(dk)), n = es.n; if (!n) return line(dk, 'nothing logged');\n    steps.push(n); return line(dk, big(n) + (es.src === 'imported' ? ' · imported' : ''));"],
   ["const sd = days.filter(d => +d.steps > 0), sa = sd.length ? sum(sd, d => +d.steps) / sd.length : null,",
    "const sd = past.map(k => PH.steps(k, peekDay(k)).n).filter(n => n > 0), sa = sd.length ? sum(sd, n => n) / sd.length : null,"],
+  // Energy estimate: typed steps, unless Health Connect first is on (then the same total as the ring, and the row says so).
+  ["const steps = +d.steps || 0, walk = +d.walkMin || 0;\n  if (steps) parts.push(['Steps', kc(steps * kg * 0.0005), big(steps) + ' steps']);",
+   "const es = PH.energySteps(k, d), steps = es.n, walk = +d.walkMin || 0;\n  if (steps) parts.push(['Steps', kc(steps * kg * 0.0005), big(steps) + ' steps' + (es.src === 'imported' ? ' \u00b7 from Health Connect' : '')]);"],
+  ["steps = +d.steps || 0, walk = +d.walkMin || 0, wm = S.workouts.filter(w => w.date === k)",
+   "steps = PH.energySteps(k, d).n, walk = +d.walkMin || 0, wm = S.workouts.filter(w => w.date === k)"],
   // Today: a quiet hint under the rings when Health Connect's total differs from the number you typed.
   ['\n  <div class="rings3-facts">', '\n  ${PH.ringHint(k, d)}\n  <div class="rings3-facts">'],
   // Steps sheet: say where the number came from; offer "use my own" / "use Health Connect's".

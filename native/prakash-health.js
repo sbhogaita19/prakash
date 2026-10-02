@@ -38,8 +38,11 @@
 
   // Manual first. `isLogged` is the app's own stepsLogged(): an explicit entry (even 0) or steps > 0.
   // A bare legacy 0 (steps 0, no stepsSet) has ambiguous origin: leave it alone, never override it.
-  function pick(day, imp, enabled, hidden, isLogged) {
+  // `preferHc` ("Health Connect first", off by default): Health Connect's total is shown for the day even when you
+  // typed one. Your typed number is untouched and is what energy, targets and Gemini keep using.
+  function pick(day, imp, enabled, hidden, isLogged, preferHc) {
     var d = day || {}, logged = isLogged ? isLogged(d) : (+d.steps > 0);
+    if (preferHc && enabled && !hidden && imp && imp.n > 0) return { n: imp.n, src: 'imported', typed: logged ? (+d.steps || 0) : 0, preferred: true };
     if (logged) return { n: +d.steps || 0, src: 'manual' };
     var ambiguous = d.steps === 0 && d.stepsSet !== true;
     if (ambiguous) return { n: 0, src: null, ambiguous: true, offer: imp && imp.n > 0 ? imp.n : 0 };
@@ -49,14 +52,24 @@
 
   // Today-only hint under the rings: Health Connect's total differs from the number you typed.
   // Returns the imported number to offer, or 0 for no hint. Never when switched to "keep mine" for that day.
-  function hintFor(day, imp, enabled, hidden, isLogged, isToday) {
+  function hintFor(day, imp, enabled, hidden, isLogged, isToday, preferHc) {
+    if (preferHc) return 0;                      // Health Connect is already the one shown
     if (!isToday || !enabled || hidden || !imp || !(imp.n > 0)) return 0;
     var d = day || {}, logged = isLogged ? isLogged(d) : (+d.steps > 0);
     if (!logged) return 0;                       // nothing typed: the imported number is already the one shown
     return (+d.steps || 0) === imp.n ? 0 : imp.n;
   }
 
-  var pure = { hintFor: hintFor, keyOf: keyOf, dayBounds: dayBounds, addDays: addDays, windowKeys: windowKeys, sumDay: sumDay, pick: pick, WINDOW_DAYS: WINDOW_DAYS };
+  // Steps for the energy ESTIMATE. Typed steps only, unless "Health Connect first" is on: then the same total the
+  // ring shows. (Targets, food budgets and the Gemini summary never use this; they stay on typed steps.)
+  function energySteps(day, imp, enabled, hidden, isLogged, preferHc) {
+    var d = day || {};
+    if (!(preferHc && enabled)) return { n: +d.steps || 0, src: (+d.steps > 0) ? 'manual' : null };
+    var r = pick(d, imp, enabled, hidden, isLogged, true);
+    return { n: r.n, src: r.src };
+  }
+
+  var pure = { energySteps: energySteps, hintFor: hintFor, keyOf: keyOf, dayBounds: dayBounds, addDays: addDays, windowKeys: windowKeys, sumDay: sumDay, pick: pick, WINDOW_DAYS: WINDOW_DAYS };
   if (typeof module !== 'undefined' && module.exports) { module.exports = pure; return; }
 
   /* ============ native runtime ============ */
@@ -64,7 +77,7 @@
   if (!(C && C.isNativePlatform && C.isNativePlatform())) return;
   var ctx = null, syncing = null;
 
-  function blank() { return { v: 1, enabled: false, steps: {}, hidden: {}, status: 'off', lastOk: null, lastAttempt: null, lastError: null, window: WINDOW_DAYS }; }
+  function blank() { return { v: 1, enabled: false, preferHc: false, steps: {}, hidden: {}, status: 'off', lastOk: null, lastAttempt: null, lastError: null, window: WINDOW_DAYS }; }
   function load() { try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.v === 1) { s.steps = s.steps || {}; s.hidden = s.hidden || {}; return s; } } catch (e) {} return blank(); }
   function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   function H() { return C.Plugins && C.Plugins.Health; }
@@ -75,7 +88,7 @@
     native: true,
     steps: function (k, d) {
       var s = load();
-      return pick(d, s.steps[k], s.enabled, s.hidden[k], typeof root.stepsLogged === 'function' ? root.stepsLogged : null);
+      return pick(d, s.steps[k], s.enabled, s.hidden[k], typeof root.stepsLogged === 'function' ? root.stepsLogged : null, s.preferHc);
     }
   };
 
@@ -157,10 +170,14 @@
     return '<div class="stack">' + ctx.backBar('You', 'you-home') + '<h1>Health</h1>' +
       '<p class="muted small">Reads your step count from Health Connect on this phone, when you open Prakash. Read only: Prakash never writes to Health Connect and never sends this anywhere.</p>' +
       '<section class="card stack">' + ctl + statusLines(s) + '</section>' +
+      (s.enabled ? '<section class="card stack"><h2>Health Connect first</h2>' +
+        '<p class="small">' + (s.preferHc ? 'On. The rings and reports show Health Connect\u2019s total for each day. A number you type is kept, and only shows when Health Connect has none.' : 'Off. A number you type always shows; Health Connect fills days you left empty.') + '</p>' +
+        '<p class="small tiny">' + (s.preferHc ? 'With this on, the energy estimate also uses Health Connect\u2019s steps (the row says so). Food targets are unchanged, and Gemini still sees only the steps you typed.' : 'With this off, the energy estimate, targets and Gemini use only the steps you typed.') + '</p>' +
+        '<button class="btn" data-a="health-prefer">' + (s.preferHc ? 'Turn off Health Connect first' : 'Turn on Health Connect first') + '</button></section>' : '') +
       '<section class="card stack"><h2>What this does</h2>' +
-      '<p class="small">Steps only, for the last week, as a daily total. Your own number always comes first: a sync never changes a day you entered. Imported days are marked “imported”, and you can switch any day back to your own number in the Steps screen.</p>' +
+      '<p class="small">Steps only, for the last week, as a daily total. A sync never changes a day you entered. By default your own number comes first; with Health Connect first switched on, Health Connect\u2019s total is shown instead and your own number is kept. Imported days are marked “imported”, and you can switch any day back to your own number in the Steps screen.</p>' +
       '<p class="small">Sleep stays manual. This phone has no sleep source, so Prakash does not ask for sleep.</p>' +
-      '<p class="small">Energy estimates, targets and anything sent to Gemini use only the steps you typed.</p>' +
+      '<p class="small">Anything sent to Gemini uses only the steps you typed. Targets and food budgets never use imported steps.</p>' +
       '<p class="small">Imported steps are a copy kept on this phone. They are not part of backups; they refill from Health Connect.</p></section>' +
       '<section class="card stack"><h2>Your control</h2>' +
       '<p class="small">Disconnect stops future reads. To remove the permission itself: Android Settings, Health Connect, App permissions, Prakash.</p>' +
@@ -170,10 +187,14 @@
   /* ---- Steps sheet: show where the number came from, and let you switch ---- */
   PH.stepsNote = function (k, d) {
     if (!ctx) return '';
-    var s = load(), e = ctx.esc, pk = pick(d, s.steps[k], s.enabled, s.hidden[k], typeof root.stepsLogged === 'function' ? root.stepsLogged : null);
+    var s = load(), e = ctx.esc, pk = pick(d, s.steps[k], s.enabled, s.hidden[k], typeof root.stepsLogged === 'function' ? root.stepsLogged : null, s.preferHc);
     if (!s.enabled) return '';
     var imp = s.steps[k], out = '';
-    if (pk.src === 'imported') {
+    if (pk.src === 'imported' && pk.preferred) {
+      out = '<p class="small"><strong>' + ctx.big(pk.n) + ' steps</strong> from Health Connect' + (imp && imp.at ? ' (' + when(imp.at) + ')' : '') + ', because Health Connect first is on.' +
+        (pk.typed ? ' Your own number, ' + ctx.big(pk.typed) + ', is kept and used for energy.' : ' Anything you type is kept and used for energy.') + '</p>' +
+        '<button class="btn" data-a="health-hide" data-k="' + e(k) + '">Show my own number for this day</button>';
+    } else if (pk.src === 'imported') {
       out = '<p class="small"><strong>' + ctx.big(pk.n) + ' steps</strong>, imported from Health Connect' + (imp && imp.at ? ' (' + when(imp.at) + ')' : '') + '. Type your own number below, or:</p>' +
         '<button class="btn" data-a="health-hide" data-k="' + e(k) + '">Use my own number for this day</button>';
     } else if (pk.src === 'manual' && imp && imp.n > 0 && imp.n !== pk.n) {
@@ -186,13 +207,18 @@
 
   PH.ringHint = function (k, d) {
     if (!ctx) return '';
-    var s = load(), n = hintFor(d, s.steps[k], s.enabled, s.hidden[k], typeof root.stepsLogged === 'function' ? root.stepsLogged : null, k === todayKey());
+    var s = load(), n = hintFor(d, s.steps[k], s.enabled, s.hidden[k], typeof root.stepsLogged === 'function' ? root.stepsLogged : null, k === todayKey(), s.preferHc);
     if (!n) return '';
     var e = ctx.esc;
     return '<div style="margin:6px 0 0;text-align:center"><p class="tiny" style="margin:0">Health Connect has ' + ctx.big(n) + ' steps today.</p>' +
       '<div style="display:flex;justify-content:center;gap:20px">' +
       '<button class="link" style="min-height:44px;padding:0 8px" data-a="health-adopt" data-k="' + e(k) + '" data-n="' + n + '">Use that</button>' +
       '<button class="link" style="min-height:44px;padding:0 8px" data-a="health-hide" data-k="' + e(k) + '">Keep mine</button></div></div>';
+  };
+
+  PH.energySteps = function (k, d) {
+    var s = load();
+    return energySteps(d, s.steps[k], s.enabled, s.hidden[k], typeof root.stepsLogged === 'function' ? root.stepsLogged : null, s.preferHc);
   };
 
   PH.row = function () { var s = load(); return ['health', 'Health', s.enabled ? (s.status === 'ok' ? 'Steps from Health Connect' : 'Connected, needs attention') : 'Steps from Health Connect, off']; };
@@ -207,6 +233,7 @@
       c.confirmSheet('Clear imported steps?', 'This removes only the copy Prakash keeps of Health Connect numbers. Steps you entered are not touched, and Health Connect itself is not changed.', 'Clear', function () { var s = load(); s.steps = {}; s.hidden = {}; save(s); c.render(); });
     });
     on('health-privacy', function () { var h = H(); if (h) h.showPrivacyPolicy().catch(function () {}); });
+    on('health-prefer', function () { var s = load(); s.preferHc = !s.preferHc; save(s); c.render(); c.toast(s.preferHc ? 'Health Connect first is on.' : 'Health Connect first is off.'); });
     on('health-hide', function (b) { var s = load(); s.hidden[b.dataset.k] = true; save(s); c.closeSheet(); c.render(); c.toast('Showing your own number for that day.'); });
     on('health-adopt', function (b) {
       var k = b.dataset.k, n = Math.round(+b.dataset.n);

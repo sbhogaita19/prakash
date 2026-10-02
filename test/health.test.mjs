@@ -80,3 +80,31 @@ test('ring hint: only today, only when you typed a different number, never after
   assert.equal(H.hintFor({ steps: 9678 }, undefined, true, false, logged, true), 0);       // nothing imported
   assert.equal(H.hintFor({ steps: 0, stepsSet: true }, imp, true, false, logged, true), 11152);   // an explicit typed zero is still yours
 });
+
+test('Health Connect first: imported wins over a typed number, typed is kept, energy source is untouched', () => {
+  const imp = { n: 11152 }, typed = { steps: 9678, stepsSet: true }, before = JSON.stringify(typed);
+  assert.deepEqual(H.pick(typed, imp, true, false, logged, true), { n: 11152, src: 'imported', typed: 9678, preferred: true });
+  assert.equal(JSON.stringify(typed), before);                                           // the saved day is never changed
+  assert.deepEqual(H.pick({}, imp, true, false, logged, true), { n: 11152, src: 'imported', typed: 0, preferred: true });
+  assert.deepEqual(H.pick(typed, imp, true, false, logged, false), { n: 9678, src: 'manual' });          // switch off: typed wins again
+  assert.deepEqual(H.pick(typed, imp, true, true, logged, true), { n: 9678, src: 'manual' });            // "show my own number for this day"
+  assert.deepEqual(H.pick(typed, imp, false, false, logged, true), { n: 9678, src: 'manual' });          // disconnected
+  assert.deepEqual(H.pick(typed, undefined, true, false, logged, true), { n: 9678, src: 'manual' });     // no import yet: typed shows
+  assert.deepEqual(H.pick(typed, { n: 0 }, true, false, logged, true), { n: 9678, src: 'manual' });      // a zero import is not data
+  assert.equal(H.pick({ steps: 0, stepsSet: true }, imp, true, false, logged, true).n, 11152);           // typed zero does not block it
+});
+test('no ring hint when Health Connect first is on', () => {
+  assert.equal(H.hintFor({ steps: 9678, stepsSet: true }, { n: 11152 }, true, false, logged, true, true), 0);
+  assert.equal(H.hintFor({ steps: 9678, stepsSet: true }, { n: 11152 }, true, false, logged, true, false), 11152);
+});
+
+test('energy steps: typed only by default; follows Health Connect only when "Health Connect first" is on', () => {
+  const imp = { n: 11152 }, typed = { steps: 9678, stepsSet: true }, none = {};
+  assert.deepEqual(H.energySteps(typed, imp, true, false, logged, false), { n: 9678, src: 'manual' });      // default: typed
+  assert.deepEqual(H.energySteps(none, imp, true, false, logged, false), { n: 0, src: null });              // default: an import alone does NOT feed energy
+  assert.deepEqual(H.energySteps(typed, imp, true, false, logged, true), { n: 11152, src: 'imported' });    // on: Health Connect
+  assert.deepEqual(H.energySteps(none, imp, true, false, logged, true), { n: 11152, src: 'imported' });
+  assert.deepEqual(H.energySteps(typed, imp, false, false, logged, true), { n: 9678, src: 'manual' });      // disconnected: typed
+  assert.deepEqual(H.energySteps(typed, imp, true, true, logged, true), { n: 9678, src: 'manual' });        // "my own number for this day"
+  assert.deepEqual(H.energySteps(typed, undefined, true, false, logged, true), { n: 9678, src: 'manual' }); // nothing imported yet
+});
