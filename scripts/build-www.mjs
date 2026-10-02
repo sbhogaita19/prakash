@@ -66,6 +66,24 @@ const patches = [
   // =OFF: leave Today as it was. Nothing is removed in any variant.
   ...(process.env.PRAKASH_TODAY === 'OFF' ? [] : [["  ${T().lamp ? '' : morningHtml()}\n  ${chaiHtml()}\n  ${ringsHtml(k)}\n  ${quietTodayHtml()}\n  ${closeOfferHtml()}\n  ${nowHtml()}\n  ${mods().food ? energyHtml(k) : ''}\n  ${eveningLineHtml()}\n",
    process.env.PRAKASH_TODAY !== 'A' ? "  ${T().lamp ? '' : morningHtml()}\n  ${chaiHtml()}\n  ${closeOfferHtml()}\n  ${nowHtml()}\n  ${ringsHtml(k)}\n  ${quietTodayHtml()}\n  ${mods().food ? PT.energyFold(k) : ''}\n  ${eveningLineHtml()}\n" : "  ${T().lamp ? '' : morningHtml()}\n  ${chaiHtml()}\n  ${ringsHtml(k)}\n  ${closeOfferHtml()}\n  ${nowHtml()}\n  ${quietTodayHtml()}\n  ${mods().food ? PT.energyFold(k) : ''}\n  ${eveningLineHtml()}\n"]]),
+  // ---- Clarity polish (items 2 and 3 of the UX review): plain explanations, and the You tab in groups ----
+  // PRAKASH_POLISH=OFF leaves these screens exactly as they were.
+  ...(process.env.PRAKASH_POLISH === 'OFF' ? [] : [
+    ["<div>${rows.map(r => `<button class=\"navrow\" data-a=\"you\" data-v=\"${r[0]}\"><span>${esc(r[1])}<small>${esc(r[2])}</small></span></button>`).join('')}</div>",
+     "${PT.groupRows(rows, esc)}"],
+    ["<span class=\"eyebrow\">The Stop \u00b7 ${fmtTime(sp.at)}</span>",
+     "<span class=\"eyebrow\">The Stop \u00b7 ${fmtTime(sp.at)}</span>${PT.stopHint()}"],
+    ["if (S.todayOnly && S.todayOnly.stop) { delete S.todayOnly.stop;",
+     "if (S.todayOnly && S.todayOnly.stop) { PT.stopSeen(); delete S.todayOnly.stop;"],
+    ["<p class=\"muted small\">One hour, four stages. Opens the music in Spotify and starts the timer.</p>",
+     "<p class=\"muted small\">One hour, four stages: breathing, gazing, gentle movement, lying still. Starts the timer and opens the music in Spotify.</p>"],
+    ["<p class=\"muted small\">One hour, four stages: shaking, dancing, stillness, lying down. Opens the music in Spotify and starts the timer.</p>",
+     "<p class=\"muted small\">One hour, four stages: shaking, dancing, stillness, lying down. Starts the timer and opens the music in Spotify.</p>"],
+    ["The Stop, the anger pause, the bell",
+     "Pause signals: the Stop, the anger pause, the bell"],
+    ["<div class=\"stack\"><h1>Practice</h1>${practiceNav()}${body}</div>",
+     "<div class=\"stack\"><h1>Practice</h1>${practiceNav()}${PT.practiceCaption(view.practice)}${body}</div>"],
+  ]),
   // Today: a quiet hint under the rings when Health Connect's total differs from the number you typed.
   ['\n  <div class="rings3-facts">', '\n  ${PH.ringHint(k, d)}\n  <div class="rings3-facts">'],
   // Steps sheet: say where the number came from; offer "use my own" / "use Health Connect's".
