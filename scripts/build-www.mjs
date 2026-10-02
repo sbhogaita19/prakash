@@ -53,6 +53,11 @@ const patches = [
   ["backup: backupHtml, about: aboutHtml }[v]", "backup: backupHtml, health: PH.view, about: aboutHtml }[v]"],
   ["R.you = function () { const v = view.you;",
    "PH.bindApp({ on, render, backBar, esc, big, toast, openSheet, closeSheet, confirmSheet, save, setSteps }); R.you = function () { const v = view.you;"],
+  // Spotify: an Android WebView cannot open Chrome's intent:// links, and Capacitor swallows the failure.
+  // A plain https://open.spotify.com link is an Android App Link: it opens the Spotify app when installed
+  // (verified for open.spotify.com) and falls back to the browser when it is not. Capacitor hands it to the OS.
+  ['if (m && /Android/i.test(navigator.userAgent)) { location.href = \'intent://\' + m[1] + \'/\' + m[2] + \'#Intent;scheme=spotify;package=com.spotify.music;S.browser_fallback_url=\' + encodeURIComponent(web) + \';end\'; return; }',
+   "if (m && /Android/i.test(navigator.userAgent)) { location.href = web; return; }"],
   // Service worker: web only. Native updates are binary updates; a cache-first worker would trap old assets.
   ["<script>\nif ('serviceWorker' in navigator) {\n  // A new version takes over",
    "<script>\nif ('serviceWorker' in navigator && !" + IS_NATIVE + ") {\n  // A new version takes over"],

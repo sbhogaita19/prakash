@@ -15,6 +15,11 @@
       service worker natively, so these are emulated: permission via the OS prompt, showNotification as an
       immediate silent notification on a low-importance channel, and a tap calls the app's stopFromNotice().
       Nothing is scheduled: signals still only fire while the app process is running, as on the web.
+   5. Talk recovery: the app's talk player is a plain <audio> element. A browser quietly retries a dropped
+      connection; an Android WebView often just stops. A watchdog notices a talk that should be playing but has
+      not advanced for ~12 s, reloads it at the same position and resumes (a few tries, with a pause between).
+      It never acts on a talk you paused, and never plays anything that was not already playing. An error
+      (which pauses the element and resets it to 0) is treated as an interruption, not as you pausing.
    Temp files go in the app cache, are deleted straight after the share sheet closes, and any left over
    from a crash are removed at start-up. Nothing is written to shared storage by the app itself. */
 (function () {
@@ -75,6 +80,48 @@
   };
   var swStub = { ready: Promise.resolve(reg), controller: null, addEventListener: function () {}, removeEventListener: function () {}, register: function () { return Promise.reject(new Error('no service worker in the native app')); }, getRegistration: function () { return Promise.resolve(reg); } };
   try { Object.defineProperty(navigator, 'serviceWorker', { value: swStub, configurable: true }); } catch (e) {}
+
+  // ---- 5. talk recovery ----
+  // `want` = the listener intends the talk to be playing. It is set when playback starts and cleared only by a
+  // pause that was NOT caused by an error (your own pause, Stop, another app taking audio focus). An error
+  // pauses the element and resets its position, so it must not count as "you paused".
+  var wd = { want: false, pos: 0, url: '', still: 0, tries: 0, next: 0, fixing: false, wired: null };
+  function wire(a) {
+    if (wd.wired === a) return; wd.wired = a;
+    a.addEventListener('playing', function () { wd.want = true; wd.tries = 0; wd.still = 0; wd.fixing = false; });
+    a.addEventListener('timeupdate', function () { if (!a.seeking && !a.error && a.currentTime > 0) wd.pos = a.currentTime; });
+    a.addEventListener('seeking', function () { if (a.currentTime > 0) wd.pos = a.currentTime; });   // where you asked to be
+    a.addEventListener('pause', function () { if (!a.error && !a.ended && !wd.fixing) wd.want = false; });
+    a.addEventListener('ended', function () { wd.want = false; });
+  }
+  function recover(a) {
+    wd.fixing = true; wd.still = 0; wd.tries++;
+    var src = a.src, at = wd.pos;
+    var done = function () { wd.fixing = false; };
+    a.addEventListener('loadedmetadata', function () {
+      try { if (at > 0) a.currentTime = at; } catch (e) {}
+      var p = a.play(); if (p && p.then) p.then(done, done); else done();
+    }, { once: true });
+    a.src = src; a.load();
+    setTimeout(done, 20000);                                  // never stay "fixing" forever
+  }
+  function talkWatchdog() {
+    try {
+      var a = (typeof talkAudio !== 'undefined') ? talkAudio : null;
+      if (!a) return; wire(a);
+      if (!document.getElementById('talk-layer')) { wd.want = false; return; }   // player closed (Stop): never restart
+      if (a.src !== wd.url) { wd.url = a.src; wd.tries = 0; wd.still = 0; wd.next = 0; if (!a.src) { wd.want = false; return; } }
+      if (!wd.want || wd.fixing || !a.src || a.ended) return;
+      var broken = !!a.error;                                  // an error pauses the element and resets it
+      var stuck = !a.paused && a.readyState < 3;               // playing but out of data
+      wd.still = stuck ? wd.still + 1 : 0;
+      if (!broken && wd.still < 3) return;                     // 3 checks x 4 s: stuck for about 12 s
+      if (wd.tries >= 40 || Date.now() < wd.next) return;      // keeps trying for several minutes, then gives up
+      wd.next = Date.now() + Math.min(30000, 4000 + wd.tries * 3000);   // 4 s, 7 s, 10 s ... up to 30 s apart
+      recover(a);
+    } catch (e) { wd.fixing = false; }
+  }
+  setInterval(talkWatchdog, 4000);
 
   function onBack() {
     var d = document;
