@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'www');
-const extra = ['prakash-native.js', 'prakash-health.js', 'prakash-today.js', 'privacypolicy.html'];
+const extra = ['prakash-native.js', 'prakash-health.js', 'privacypolicy.html'];
 const files = ['index.html', 'manifest.webmanifest', 'prakash-om-favicon.png', 'prakash-om-192.png', 'prakash-om-512.png', 'prakash-favicon.png', 'prakash-icon-192.png', 'prakash-icon-512.png', 'icon.svg'];
 
 rmSync(out, { recursive: true, force: true });
@@ -21,7 +21,7 @@ for (const f of files) {
 const IS_NATIVE = '(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())';
 const patches = [
   // Native adapter script (navigator.share for files, native save). Loaded before the app script.
-  ["</head>", '<script src="prakash-native.js"></script>\n<script src="prakash-health.js"></script>\n<script src="prakash-today.js"></script>\n</head>'],
+  ["</head>", '<script src="prakash-native.js"></script>\n<script src="prakash-health.js"></script>\n</head>'],
   // download(): a blob: anchor download does nothing in a WebView. On native, go through the share sheet.
   ["function download(name, blob) { const a = document.createElement('a');",
    "function download(name, blob) { if (window.__nativeSaveFile) return window.__nativeSaveFile(name, blob); const a = document.createElement('a');"],
@@ -48,12 +48,7 @@ const patches = [
    "const es = PH.energySteps(k, d), steps = es.n, walk = +d.walkMin || 0;\n  if (steps) parts.push(['Steps', kc(steps * kg * 0.0005), big(steps) + ' steps' + (es.src === 'imported' ? ' \u00b7 from Health Connect' : '')]);"],
   ["steps = +d.steps || 0, walk = +d.walkMin || 0, wm = S.workouts.filter(w => w.date === k)",
    "steps = PH.energySteps(k, d).n, walk = +d.walkMin || 0, wm = S.workouts.filter(w => w.date === k)"],
-  // ---- First-run polish (native build) ----
-  // Welcome screen: say what the optional fields are for; no doubled brackets ("(optional) (kg)").
-  ["${weightFields('su-kg', latestKg(), 'Your weight (optional)')}",
-   "${weightFields('su-kg', latestKg(), 'Your weight')}<p class=\"tiny\" style=\"margin:-4px 0 0\">Optional. Only used for the energy estimate, and it stays on this phone.</p>"],
-  ['<input class="input" type="time" id="su-wake" value="${esc(p.wake || \'\')}"></div>',
-   '<input class="input" type="time" id="su-wake" value="${esc(p.wake || \'\')}"><p class="tiny" style="margin:4px 0 0">Optional. It times the morning and evening cards on Today. Leave it blank and they simply wait.</p></div>'],
+  // ---- Native-only first-run behaviour (the welcome wording itself is in the shared source) ----
   // Inside the installed app the "put it on your Home Screen" prompt is meaningless.
   ["function isInstalled() { try { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } }",
    "function isInstalled() { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } }"],
@@ -61,29 +56,6 @@ const patches = [
   ["!p.extrasDismissed && (notifAsk || geminiAsk || homeAsk) ?", "!p.extrasDismissed && (notifAsk || geminiAsk || homeAsk || PH.healthAsk()) ?"],
   ['    <button class="btn ghost" data-a="extras-later">Not now</button></section>',
    '    ${PH.extrasHealth()}\n    <button class="btn ghost" data-a="extras-later">Not now</button></section>'],
-  // ---- Today: what asks for you now comes first; the Energy card folds to a one-line summary ----
-  // Default (B): "now" above the rings, as the morning lamp and chai already are. PRAKASH_TODAY=A: "now" under the rings.
-  // =OFF: leave Today as it was. Nothing is removed in any variant.
-  ...(process.env.PRAKASH_TODAY === 'OFF' ? [] : [["  ${T().lamp ? '' : morningHtml()}\n  ${chaiHtml()}\n  ${ringsHtml(k)}\n  ${quietTodayHtml()}\n  ${closeOfferHtml()}\n  ${nowHtml()}\n  ${mods().food ? energyHtml(k) : ''}\n  ${eveningLineHtml()}\n",
-   process.env.PRAKASH_TODAY !== 'A' ? "  ${T().lamp ? '' : morningHtml()}\n  ${chaiHtml()}\n  ${closeOfferHtml()}\n  ${nowHtml()}\n  ${ringsHtml(k)}\n  ${quietTodayHtml()}\n  ${mods().food ? PT.energyFold(k) : ''}\n  ${eveningLineHtml()}\n" : "  ${T().lamp ? '' : morningHtml()}\n  ${chaiHtml()}\n  ${ringsHtml(k)}\n  ${closeOfferHtml()}\n  ${nowHtml()}\n  ${quietTodayHtml()}\n  ${mods().food ? PT.energyFold(k) : ''}\n  ${eveningLineHtml()}\n"]]),
-  // ---- Clarity polish (items 2 and 3 of the UX review): plain explanations, and the You tab in groups ----
-  // PRAKASH_POLISH=OFF leaves these screens exactly as they were.
-  ...(process.env.PRAKASH_POLISH === 'OFF' ? [] : [
-    ["<div>${rows.map(r => `<button class=\"navrow\" data-a=\"you\" data-v=\"${r[0]}\"><span>${esc(r[1])}<small>${esc(r[2])}</small></span></button>`).join('')}</div>",
-     "${PT.groupRows(rows, esc)}"],
-    ["<span class=\"eyebrow\">The Stop \u00b7 ${fmtTime(sp.at)}</span>",
-     "<span class=\"eyebrow\">The Stop \u00b7 ${fmtTime(sp.at)}</span>${PT.stopHint()}"],
-    ["if (S.todayOnly && S.todayOnly.stop) { delete S.todayOnly.stop;",
-     "if (S.todayOnly && S.todayOnly.stop) { PT.stopSeen(); delete S.todayOnly.stop;"],
-    ["<p class=\"muted small\">One hour, four stages. Opens the music in Spotify and starts the timer.</p>",
-     "<p class=\"muted small\">One hour, four stages: breathing, gazing, gentle movement, lying still. Starts the timer and opens the music in Spotify.</p>"],
-    ["<p class=\"muted small\">One hour, four stages: shaking, dancing, stillness, lying down. Opens the music in Spotify and starts the timer.</p>",
-     "<p class=\"muted small\">One hour, four stages: shaking, dancing, stillness, lying down. Starts the timer and opens the music in Spotify.</p>"],
-    ["The Stop, the anger pause, the bell",
-     "Pause signals: the Stop, the anger pause, the bell"],
-    ["<div class=\"stack\"><h1>Practice</h1>${practiceNav()}${body}</div>",
-     "<div class=\"stack\"><h1>Practice</h1>${practiceNav()}${PT.practiceCaption(view.practice)}${body}</div>"],
-  ]),
   // Today: a quiet hint under the rings when Health Connect's total differs from the number you typed.
   ['\n  <div class="rings3-facts">', '\n  ${PH.ringHint(k, d)}\n  <div class="rings3-facts">'],
   // Steps sheet: say where the number came from; offer "use my own" / "use Health Connect's".
