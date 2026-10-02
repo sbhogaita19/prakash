@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'www');
-const extra = ['prakash-native.js', 'prakash-health.js', 'privacypolicy.html'];
+const extra = ['prakash-native.js', 'prakash-health.js', 'prakash-today.js', 'privacypolicy.html'];
 const files = ['index.html', 'manifest.webmanifest', 'prakash-om-favicon.png', 'prakash-om-192.png', 'prakash-om-512.png', 'prakash-favicon.png', 'prakash-icon-192.png', 'prakash-icon-512.png', 'icon.svg'];
 
 rmSync(out, { recursive: true, force: true });
@@ -21,7 +21,7 @@ for (const f of files) {
 const IS_NATIVE = '(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform())';
 const patches = [
   // Native adapter script (navigator.share for files, native save). Loaded before the app script.
-  ["</head>", '<script src="prakash-native.js"></script>\n<script src="prakash-health.js"></script>\n</head>'],
+  ["</head>", '<script src="prakash-native.js"></script>\n<script src="prakash-health.js"></script>\n<script src="prakash-today.js"></script>\n</head>'],
   // download(): a blob: anchor download does nothing in a WebView. On native, go through the share sheet.
   ["function download(name, blob) { const a = document.createElement('a');",
    "function download(name, blob) { if (window.__nativeSaveFile) return window.__nativeSaveFile(name, blob); const a = document.createElement('a');"],
@@ -61,6 +61,11 @@ const patches = [
   ["!p.extrasDismissed && (notifAsk || geminiAsk || homeAsk) ?", "!p.extrasDismissed && (notifAsk || geminiAsk || homeAsk || PH.healthAsk()) ?"],
   ['    <button class="btn ghost" data-a="extras-later">Not now</button></section>',
    '    ${PH.extrasHealth()}\n    <button class="btn ghost" data-a="extras-later">Not now</button></section>'],
+  // ---- Today: what asks for you now comes first; the Energy card folds to a one-line summary ----
+  // Default (B): "now" above the rings, as the morning lamp and chai already are. PRAKASH_TODAY=A: "now" under the rings.
+  // =OFF: leave Today as it was. Nothing is removed in any variant.
+  ...(process.env.PRAKASH_TODAY === 'OFF' ? [] : [["  ${T().lamp ? '' : morningHtml()}\n  ${chaiHtml()}\n  ${ringsHtml(k)}\n  ${quietTodayHtml()}\n  ${closeOfferHtml()}\n  ${nowHtml()}\n  ${mods().food ? energyHtml(k) : ''}\n  ${eveningLineHtml()}\n",
+   process.env.PRAKASH_TODAY !== 'A' ? "  ${T().lamp ? '' : morningHtml()}\n  ${chaiHtml()}\n  ${closeOfferHtml()}\n  ${nowHtml()}\n  ${ringsHtml(k)}\n  ${quietTodayHtml()}\n  ${mods().food ? PT.energyFold(k) : ''}\n  ${eveningLineHtml()}\n" : "  ${T().lamp ? '' : morningHtml()}\n  ${chaiHtml()}\n  ${ringsHtml(k)}\n  ${closeOfferHtml()}\n  ${nowHtml()}\n  ${quietTodayHtml()}\n  ${mods().food ? PT.energyFold(k) : ''}\n  ${eveningLineHtml()}\n"]]),
   // Today: a quiet hint under the rings when Health Connect's total differs from the number you typed.
   ['\n  <div class="rings3-facts">', '\n  ${PH.ringHint(k, d)}\n  <div class="rings3-facts">'],
   // Steps sheet: say where the number came from; offer "use my own" / "use Health Connect's".
