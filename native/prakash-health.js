@@ -37,15 +37,15 @@
   }
 
   // Manual first. `isLogged` is the app's own stepsLogged(): an explicit entry (even 0) or steps > 0.
-  // A bare legacy 0 (steps 0, no stepsSet) has ambiguous origin: leave it alone, never override it.
+  // A bare 0 (steps 0, no stepsSet) is the app's own "not logged" default, so an import may show for it (display only).
   // `preferHc` ("Health Connect first", off by default): Health Connect's total is shown for the day even when you
   // typed one. Your typed number is untouched and is what energy, targets and Gemini keep using.
   function pick(day, imp, enabled, hidden, isLogged, preferHc) {
     var d = day || {}, logged = isLogged ? isLogged(d) : (+d.steps > 0);
     if (preferHc && enabled && !hidden && imp && imp.n > 0) return { n: imp.n, src: 'imported', typed: logged ? (+d.steps || 0) : 0, preferred: true };
     if (logged) return { n: +d.steps || 0, src: 'manual' };
-    var ambiguous = d.steps === 0 && d.stepsSet !== true;
-    if (ambiguous) return { n: 0, src: null, ambiguous: true, offer: imp && imp.n > 0 ? imp.n : 0 };
+    // A new day record starts as steps:0 with no stepsSet (emptyDay()); the app itself calls that "not logged" (stepsLogged).
+    // So it is NOT a typed zero: show the import. The saved day is never modified.
     if (enabled && !hidden && imp && imp.n > 0) return { n: imp.n, src: 'imported' };
     return { n: +d.steps || 0, src: null, offer: imp && imp.n > 0 ? imp.n : 0 };
   }
@@ -69,7 +69,11 @@
     return { n: r.n, src: r.src };
   }
 
-  var pure = { energySteps: energySteps, hintFor: hintFor, keyOf: keyOf, dayBounds: dayBounds, addDays: addDays, windowKeys: windowKeys, sumDay: sumDay, pick: pick, WINDOW_DAYS: WINDOW_DAYS };
+  // A new connection starts with "Health Connect first" ON (one clear rule instead of a question each day).
+  // An existing choice (true or false) is never changed.
+  function initPrefer(store) { if (typeof store.preferHc !== 'boolean') store.preferHc = true; return store; }
+
+  var pure = { initPrefer: initPrefer, energySteps: energySteps, hintFor: hintFor, keyOf: keyOf, dayBounds: dayBounds, addDays: addDays, windowKeys: windowKeys, sumDay: sumDay, pick: pick, WINDOW_DAYS: WINDOW_DAYS };
   if (typeof module !== 'undefined' && module.exports) { module.exports = pure; return; }
 
   /* ============ native runtime ============ */
@@ -77,7 +81,7 @@
   if (!(C && C.isNativePlatform && C.isNativePlatform())) return;
   var ctx = null, syncing = null;
 
-  function blank() { return { v: 1, enabled: false, preferHc: false, steps: {}, hidden: {}, status: 'off', lastOk: null, lastAttempt: null, lastError: null, window: WINDOW_DAYS }; }
+  function blank() { return { v: 1, enabled: false, steps: {}, hidden: {}, status: 'off', lastOk: null, lastAttempt: null, lastError: null, window: WINDOW_DAYS }; }
   function load() { try { var s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s && s.v === 1) { s.steps = s.steps || {}; s.hidden = s.hidden || {}; return s; } } catch (e) {} return blank(); }
   function save(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) {} }
   function H() { return C.Plugins && C.Plugins.Health; }
@@ -139,9 +143,9 @@
     if (!h) return;
     try {
       var av = await h.isAvailable();
-      if (!av || !av.available) { s.enabled = true; s.status = 'unavailable'; s.lastError = 'Health Connect is not available or needs an update.'; save(s); return; }
+      if (!av || !av.available) { s.enabled = true; initPrefer(s); s.status = 'unavailable'; s.lastError = 'Health Connect is not available or needs an update.'; save(s); return; }
       var au = await h.requestAuthorization({ read: ['steps'], write: [] });
-      s.enabled = true; save(s);
+      s.enabled = true; initPrefer(s); save(s);
       if (!au || (au.readAuthorized || []).indexOf('steps') < 0) { s = load(); s.status = 'needs-permission'; save(s); return; }
     } catch (e) { s.enabled = true; s.status = 'error'; s.lastError = 'The permission request did not finish.'; save(s); return; }
     await sync(true);
@@ -168,7 +172,7 @@
       : '<div class="btns"><button class="btn" data-a="health-sync">Sync now</button><button class="btn" data-a="health-disconnect">Disconnect health</button></div>' + (s.status === 'needs-permission' ? '<button class="btn" data-a="health-connect">Allow reading steps</button>' : '');
     var days = Object.keys(s.steps).length;
     return '<div class="stack">' + ctx.backBar('You', 'you-home') + '<h1>Health</h1>' +
-      '<p class="muted small">Reads your step count from Health Connect on this phone, when you open Prakash. Read only: Prakash never writes to Health Connect and never sends this anywhere.</p>' +
+      '<p class="muted small">Reads your step count from Health Connect on this phone, when you open Prakash. Read only: Prakash never writes to Health Connect and never sends this anywhere.' + (s.enabled ? '' : ' When you connect, Health Connect\u2019s steps are shown for each day. You can switch that off any time, and your own numbers are never changed.') + '</p>' +
       '<section class="card stack">' + ctl + statusLines(s) + '</section>' +
       (s.enabled ? '<section class="card stack"><h2>Health Connect first</h2>' +
         '<p class="small">' + (s.preferHc ? 'On. The rings and reports show Health Connect\u2019s total for each day. A number you type is kept, and only shows when Health Connect has none.' : 'Off. A number you type always shows; Health Connect fills days you left empty.') + '</p>' +
@@ -219,6 +223,13 @@
   PH.energySteps = function (k, d) {
     var s = load();
     return energySteps(d, s.steps[k], s.enabled, s.hidden[k], typeof root.stepsLogged === 'function' ? root.stepsLogged : null, s.preferHc);
+  };
+
+  // First-run: offer Health on the You tab's "One last thing" card (only until it is connected).
+  PH.healthAsk = function () { return !load().enabled; };
+  PH.extrasHealth = function () {
+    if (load().enabled) return '';
+    return '<div class="stack" style="gap:6px"><p class="small"><strong>Steps from Health Connect.</strong> Read only, on this phone. Your own numbers are never changed.</p><button class="btn" data-a="you" data-v="health">Set up Health</button></div>';
   };
 
   PH.row = function () { var s = load(); return ['health', 'Health', s.enabled ? (s.status === 'ok' ? 'Steps from Health Connect' : 'Connected, needs attention') : 'Steps from Health Connect, off']; };

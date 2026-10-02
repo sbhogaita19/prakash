@@ -60,9 +60,14 @@ test('imported shows only when enabled, not hidden, and nothing manual exists', 
   assert.equal(H.pick({}, undefined, true, false, logged).n, 0);               // missing data is not an invented number
   assert.equal(H.pick({}, { n: 0 }, true, false, logged).src, null);            // a zero import is not shown as data
 });
-test('an ambiguous legacy zero is left alone and the import is only offered', () => {
-  const r = H.pick({ steps: 0 }, { n: 9000 }, true, false, logged);
-  assert.equal(r.n, 0); assert.equal(r.src, null); assert.equal(r.ambiguous, true); assert.equal(r.offer, 9000);
+test('a new day record (steps 0, not set) counts as not entered, so the import shows; the saved day is untouched', () => {
+  const fresh = { water: 0, steps: 0, walkMin: 0, foods: [] }, before = JSON.stringify(fresh);   // the shape emptyDay() creates
+  const r = H.pick(fresh, { n: 9000 }, true, false, logged, false);
+  assert.equal(r.n, 9000); assert.equal(r.src, 'imported');
+  assert.equal(JSON.stringify(fresh), before);
+  assert.equal(H.pick(fresh, { n: 9000 }, false, false, logged, false).n, 0);   // disconnected: nothing shown
+  assert.equal(H.pick(fresh, { n: 9000 }, true, true, logged, false).n, 0);     // "my own number for this day"
+  assert.equal(H.pick(fresh, undefined, true, false, logged, false).n, 0);     // nothing imported: 0, not an invented number
 });
 test('the display adapter never mutates the saved day', () => {
   const d = { steps: 0 }, before = JSON.stringify(d); H.pick(d, { n: 9000 }, true, false, logged);
@@ -107,4 +112,11 @@ test('energy steps: typed only by default; follows Health Connect only when "Hea
   assert.deepEqual(H.energySteps(typed, imp, false, false, logged, true), { n: 9678, src: 'manual' });      // disconnected: typed
   assert.deepEqual(H.energySteps(typed, imp, true, true, logged, true), { n: 9678, src: 'manual' });        // "my own number for this day"
   assert.deepEqual(H.energySteps(typed, undefined, true, false, logged, true), { n: 9678, src: 'manual' }); // nothing imported yet
+});
+
+test('a NEW connection starts with Health Connect first ON; an existing choice is never changed', () => {
+  assert.equal(H.initPrefer({}).preferHc, true);
+  assert.equal(H.initPrefer({ preferHc: undefined }).preferHc, true);
+  assert.equal(H.initPrefer({ preferHc: false }).preferHc, false);     // someone who turned it off keeps it off
+  assert.equal(H.initPrefer({ preferHc: true }).preferHc, true);
 });

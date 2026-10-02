@@ -48,6 +48,19 @@ const patches = [
    "const es = PH.energySteps(k, d), steps = es.n, walk = +d.walkMin || 0;\n  if (steps) parts.push(['Steps', kc(steps * kg * 0.0005), big(steps) + ' steps' + (es.src === 'imported' ? ' \u00b7 from Health Connect' : '')]);"],
   ["steps = +d.steps || 0, walk = +d.walkMin || 0, wm = S.workouts.filter(w => w.date === k)",
    "steps = PH.energySteps(k, d).n, walk = +d.walkMin || 0, wm = S.workouts.filter(w => w.date === k)"],
+  // ---- First-run polish (native build) ----
+  // Welcome screen: say what the optional fields are for; no doubled brackets ("(optional) (kg)").
+  ["${weightFields('su-kg', latestKg(), 'Your weight (optional)')}",
+   "${weightFields('su-kg', latestKg(), 'Your weight')}<p class=\"tiny\" style=\"margin:-4px 0 0\">Optional. Only used for the energy estimate, and it stays on this phone.</p>"],
+  ['<input class="input" type="time" id="su-wake" value="${esc(p.wake || \'\')}"></div>',
+   '<input class="input" type="time" id="su-wake" value="${esc(p.wake || \'\')}"><p class="tiny" style="margin:4px 0 0">Optional. It times the morning and evening cards on Today. Leave it blank and they simply wait.</p></div>'],
+  // Inside the installed app the "put it on your Home Screen" prompt is meaningless.
+  ["function isInstalled() { try { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } }",
+   "function isInstalled() { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } }"],
+  // "One last thing": offer Health setup (only until connected).
+  ["!p.extrasDismissed && (notifAsk || geminiAsk || homeAsk) ?", "!p.extrasDismissed && (notifAsk || geminiAsk || homeAsk || PH.healthAsk()) ?"],
+  ['    <button class="btn ghost" data-a="extras-later">Not now</button></section>',
+   '    ${PH.extrasHealth()}\n    <button class="btn ghost" data-a="extras-later">Not now</button></section>'],
   // Today: a quiet hint under the rings when Health Connect's total differs from the number you typed.
   ['\n  <div class="rings3-facts">', '\n  ${PH.ringHint(k, d)}\n  <div class="rings3-facts">'],
   // Steps sheet: say where the number came from; offer "use my own" / "use Health Connect's".
