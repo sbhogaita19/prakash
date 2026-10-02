@@ -350,7 +350,7 @@ table.t th,table.t td{padding:8px 6px;border-bottom:1px solid var(--hair2);text-
 <script>
 'use strict';
 /* ================= Prakash ================= */
-const VERSION = '1.14.0';
+const VERSION = '1.15.0';
 const KEY = 'sadhana-v1';            // kept so existing data carries over
 const DRAFT_KEY = 'prakash-workout-draft-v1';
 const JOURNAL_DRAFT_KEY = 'prakash-journal-draft-v1';
@@ -1644,8 +1644,8 @@ function howAreYouHtml() {
 }
 on('stress-open', () => { view.practice = 'sit'; stressDay = null; go('practice'); setTimeout(() => { const f = $('details.through'); if (f) { f.open = true; f.scrollIntoView(); } }, 50); });
 function stepsOn(k) { const d = peekDay(k); return (typeof PH !== 'undefined' && PH && PH.steps) ? PH.steps(k, d).n : (d ? +d.steps || 0 : 0); }
-function wholeFacts() {
-  const ks = wLastDays(7), rows = [];
+function wholeFacts(days, D) {
+  const ks = wLastDays(days || 7), rows = [];
   const row = (label, main, sub) => rows.push([label, main, sub || '']);
   const sAll = ks.flatMap(k => stressEntries(k).map(x => +x.n || 0)), sDays = ks.filter(k => stressEntries(k).length).length;
   row('Stress', sAll.length ? 'average ' + n1(wAvg(sAll)) : 'not yet', sAll.length ? wWordCount(sAll.length, 'check-in') + ' on ' + wPlural(sDays, 'day') : '');
@@ -1665,7 +1665,7 @@ function wholeFacts() {
 function wWordCount(n, w) { return wPlural(n, w); }
 function wholeMirrorHtml() {
   const rows = wholeFacts();
-  return `<details class="card fold today-whole"${wholeOpen ? ' open' : ''}><summary><span>The whole picture<span class="tiny" style="display:block;font-weight:400;margin-top:2px">Body, mind and heart · last 7 days</span></span></summary><div class="facts" style="padding-top:6px">${rows.map(r => `<div class="fact" style="align-items:flex-start"><span>${r[0]}</span><span style="text-align:right"><strong style="font-weight:500;display:block">${esc(r[1])}</strong>${r[2] ? `<span class="tiny" style="display:block">${esc(r[2])}</span>` : ''}</span></div>`).join('')}</div><p class="tiny" style="margin:6px 0 0">Plain facts from your own record. They sit side by side; none of them is a verdict.</p></details>`;
+  return `<details class="card fold today-whole"${wholeOpen ? ' open' : ''}><summary><span>The whole picture<span class="tiny" style="display:block;font-weight:400;margin-top:2px">Body, mind and heart · last 7 days</span></span></summary>${urgentHtml()}<div class="facts" style="padding-top:6px">${rows.map(r => `<div class="fact" style="align-items:flex-start"><span>${r[0]}</span><span style="text-align:right"><strong style="font-weight:500;display:block">${esc(r[1])}</strong>${r[2] ? `<span class="tiny" style="display:block">${esc(r[2])}</span>` : ''}</span></div>`).join('')}</div><p class="tiny" style="margin:6px 0 0">Plain facts from your own record. They sit side by side; none of them is a verdict.</p>${fortReady() ? `<button class="link" data-a="you" data-v="fort" style="padding:6px 0 0">Your last two weeks</button>` : ''}</details>`;
 }
 
 /* ---------- You > Whole picture: goals, optional areas, and the calm record ---------- */
@@ -1687,6 +1687,301 @@ on('goal-toggle', b => { const g = S.profile.goals = S.profile.goals || [], c = 
 on('area-toggle', b => { const a = S.profile.areas = S.profile.areas || {}, c = b.dataset.area; a[c] = !a[c]; save(); render(); });
 on('meno-track', b => { const s = b.dataset.s; let t = Array.isArray(S.profile.menoTrack) ? S.profile.menoTrack.slice() : MENO_SYMPTOMS.map(x => x[0]); const i = t.indexOf(s); if (i < 0) t.push(s); else t.splice(i, 1); S.profile.menoTrack = t; save(); render(); });
 function wholeRowSummary() { const on = AREA_CHIPS.filter(c => areaOn(c[0])).map(c => c[1].toLowerCase()); return (S.profile.goals && S.profile.goals.length ? wPlural(S.profile.goals.length, 'goal') : 'No goals chosen') + (on.length ? ' · ' + on.join(', ') : ' · optional check-ins off'); }
+
+/* ================= 1.15.0: your last two weeks =================
+   After 14 days with records, Prakash can lay the last two weeks side by side and, if you chose goals, show a few
+   "options some people try". Everything is worked out on this phone from your own record. Nothing is sent anywhere,
+   nothing is scored, and nothing here says why something happened: it only says what sat beside what.
+   The wording lives in ONE place, the RULES table below. To change what Prakash says, edit the words in that table. */
+
+/* RULES-BEGIN
+   Each rule is: when (plain English) -> fact (what the record shows) -> option (what some people try) -> safety line -> talk (a topic for a professional).
+   {n} {m} {x} {y} {a} {b} {t} {f} are filled in from your own numbers. Options are vegetarian. None of them touches your sitting practice.
+   A rule with no option only states a fact, or lists a topic for a professional. */
+const RULES = [
+  { id: 'legs', area: 'sleep', goal: 'sleep', when: 'Restless legs noted on 3 or more nights',
+    fact: 'Restless legs were noted on {n} of {m} nights.',
+    option: 'Low iron is one thing linked to restless legs. A GP or pharmacist can talk through whether it is worth checking.',
+    safety: 'If it keeps you awake on most nights, mention it to a GP.',
+    talk: 'Restless legs on {n} nights.' },
+  { id: 'woke', area: 'sleep', goal: 'sleep', when: 'Waking in the night noted on 4 or more nights',
+    fact: 'Waking in the night was noted on {n} of {m} nights.',
+    option: 'The NHS lists the same bed and wake times each day, an hour before bed away from screens, and, if you are still awake after about 20 minutes, getting up for something gentle and going back when sleepy.',
+    safety: 'If poor sleep carries on despite changes, a GP can help.',
+    talk: 'Waking in the night on {n} of {m} nights.' },
+  { id: 'hot', area: 'sleep', goal: 'sleep', when: 'Too hot at night noted on 3 or more nights',
+    fact: 'Too hot was noted on {n} of {m} nights.',
+    option: 'A cool, dark, quiet bedroom is part of the NHS sleep advice. Some people try lighter bedding or an open window.',
+    safety: '' },
+  { id: 'shortsleep', area: 'sleep', goal: 'sleep', when: 'Sleep under 6 hours on 4 or more of at least 7 logged nights',
+    fact: 'Sleep was under 6 hours on {n} of {m} nights with sleep logged.',
+    option: 'The NHS lists regular times for bed and waking, and keeping tea and coffee to earlier in the day. Some people note what they did in the hour before bed.',
+    safety: 'If sleep stays short and you feel it in the day, a GP can talk it through.',
+    talk: 'Under 6 hours of sleep on {n} of {m} nights.' },
+  { id: 'stresshigh', area: 'stress', goal: 'stress', when: 'Stress averaged 7 or more on 3 or more days with a check-in',
+    fact: 'Stress averaged 7 or more on {n} of {m} days with a check-in.',
+    option: 'Some people try a few minutes outdoors, a short walk or slow breathing at those moments. The NHS also lists free talking therapies in England that you can refer yourself to.',
+    safety: 'If stress is affecting daily life, a GP or NHS 111 can help.',
+    talk: 'Stress averaging 7 or more on {n} days.' },
+  { id: 'stresssleep', area: 'stress', goal: 'sleep', when: 'At least 3 days with stress averaging 6 or more and 3 other days, each with sleep logged',
+    fact: 'On {a} days with stress averaging 6 or more, sleep averaged {x} h. On {b} other days with sleep logged, it averaged {y} h. They sit side by side; the record cannot say whether one affects the other.',
+    option: '', safety: '' },
+  { id: 'bloat', area: 'gut', goal: 'gut', when: 'Bloated noted (gut record or after a meal) on 3 or more days',
+    fact: 'Bloated was noted on {n} days{food}.',
+    option: 'The NHS lists smaller, more frequent meals, eating slowly, fewer fizzy drinks and gentle movement. Some people note which foods came before it. A pharmacist can talk through options.',
+    safety: 'If bloating is regular, lasts, or comes with weight loss without trying or blood in the stool, see a GP.',
+    talk: 'Bloating on {n} days.' },
+  { id: 'constip', area: 'gut', goal: 'gut', when: 'Constipated or hard stool noted on 3 or more days',
+    fact: 'Constipated or hard stools were noted on {n} days.{fibre}',
+    option: 'The NHS lists more fibre (oats, lentils, fruit, vegetables, wholegrain roti), fluids, movement and a regular toilet routine. A pharmacist can talk through short-term laxatives.',
+    safety: 'See a GP if it carries on, there is blood in the stool, weight drops without trying, or your habits change suddenly.',
+    talk: 'Constipation or hard stools on {n} days.' },
+  { id: 'loose', area: 'gut', goal: 'gut', when: 'Loose or watery stool noted on 3 or more days',
+    fact: 'Loose or watery stools were noted on {n} days.',
+    option: 'Keeping up fluids is usually advised. A pharmacist can talk through what might help.',
+    safety: 'See a GP if it lasts several days or there is blood in the stool.',
+    talk: 'Loose or watery stools on {n} days.' },
+  { id: 'gutpain', area: 'gut', goal: 'gut', when: 'Gut pain noted on 2 or more days',
+    fact: 'Pain was noted in the gut on {n} days.', option: '', safety: '',
+    talk: 'Gut pain on {n} days.' },
+  { id: 'flush', area: 'meno', goal: 'meno', when: 'Hot flushes or night sweats noted on 5 or more days',
+    fact: 'Hot flushes or night sweats were noted on {n} of {m} days checked.',
+    option: 'Some people try layers, a cooler bedroom and noticing triggers such as caffeine, alcohol or spicy food. The NHS says a GP can talk through treatments for menopause symptoms, including HRT and non-hormonal options.',
+    safety: 'General information, not medical advice. A GP or pharmacist can talk it through.',
+    talk: 'Hot flushes or night sweats on {n} days, and treatment options.' },
+  { id: 'palps', area: 'meno', goal: 'meno', when: 'Palpitations noted on any day',
+    fact: 'Palpitations were noted on {n} days.', option: '', safety: '',
+    talk: 'Palpitations on {n} days.' },
+  { id: 'periods', area: 'meno', goal: 'meno', when: 'Irregular periods noted on any day',
+    fact: 'Irregular periods were noted on {n} days.', option: '', safety: '',
+    talk: 'Irregular periods on {n} days.' },
+  { id: 'tired', area: 'sleep', goal: 'energy', when: 'Low energy or tiredness noted on 4 or more days',
+    fact: 'Low energy or tiredness was noted on {n} days.{steps}',
+    option: 'The NHS lists regular activity and regular sleep and wake times. Vegetarian iron sources it lists include lentils, beans, kale and fortified cereals.',
+    safety: 'Tiredness that lasts is worth mentioning to a GP, who can talk through whether a blood test would help.',
+    talk: 'Tiredness on {n} days.' },
+  { id: 'protein', area: '', goal: 'strength', when: 'Protein averaged under 80% of your own target on 5 or more days with food logged',
+    fact: 'Protein averaged {x} g on {n} days with food logged. Your own target is {t} g.',
+    option: 'Vegetarian sources people often use: paneer, dal, curd, tofu, sprouts, nuts and seeds.',
+    safety: 'General information, not medical advice. A pharmacist or dietitian can talk through your needs.' },
+  { id: 'kcal', area: '', goal: 'weight', when: 'At least 5 days with food logged and a calorie target set',
+    fact: 'Calories averaged {x} on {n} days with food logged. Your own target is {t}.', option: '', safety: '' },
+  { id: 'sitsleep', area: '', goal: 'see', when: 'At least 3 days with a sit and 3 without, each with sleep logged',
+    fact: 'Sleep averaged {x} h on {a} days with a sit, and {y} h on {b} days without. They sit side by side; the record cannot say whether one affects the other.',
+    option: '', safety: '' }
+];
+/* urgent items: no option, only the line to contact someone. Shown while they are recent. */
+const URGENT = [
+  { id: 'palps3', when: 'Strong palpitations noted in the last 3 days',
+    fact: 'Strong palpitations were noted on {when}.',
+    line: 'Please contact a doctor. If you have chest pain, fainting or severe breathlessness, call emergency services.' },
+  { id: 'bp180', when: 'A blood pressure reading of 180 or more on the top number, or 120 or more on the bottom, in the last 7 days',
+    fact: 'A reading of {x} was recorded on {when}.',
+    line: 'Please contact a doctor. If you feel very unwell, call emergency services.' }
+];
+const AREA_NAMES = { stress: 'Stress', sleep: 'Sleep and energy', gut: 'Gut', meno: 'Menopause' };
+const RULES_NOTE = 'Prakash lays your record side by side. These words are written to be read, checked and changed. They never say why something happened, and they are not advice. Anything unusual is for a doctor or pharmacist.';
+/* RULES-END */
+
+const fillT = (s, v) => String(s || '').replace(/\{(\w+)\}/g, (m, k) => v && v[k] != null ? v[k] : '').replace(/\b1 (days|nights|times)\b/g, (m, w) => '1 ' + w.slice(0, -1));
+function dayHasRecord(k) {
+  const d = peekDay(k); if (!d) return false;
+  return realFoods(d).length > 0 || +d.steps > 0 || +d.sleep > 0 || (d.stress && d.stress.length > 0) || d.rested >= 1 || !!d.gut || !!d.meno || +d.walkMin > 0 || !!d.closed;
+}
+function recordDayCount() {
+  const set = new Set(); Object.keys(S.days).forEach(k => { if (dayHasRecord(k)) set.add(k); });
+  S.meditations.forEach(m => { if (m.date) set.add(m.date); }); S.workouts.forEach(w => { if (w.date) set.add(w.date); });
+  return set.size;
+}
+const FORT_MIN = 14;
+function fortReady() { return recordDayCount() >= FORT_MIN; }
+
+/* the last 14 days, gathered once */
+function fortData() {
+  const ks = wLastDays(14), D = { ks };
+  D.sleepN = ks.map(k => { const d = peekDay(k), sn = d && d.sleepNote; return { k, h: d && +d.sleep > 0 ? +d.sleep : null, r: d && d.rested >= 1 ? +d.rested : null, chips: (sn && sn.chips) || [] }; }).filter(x => x.h != null || x.r != null || x.chips.length);
+  D.stress = ks.map(k => ({ k, a: stressAvg(k), n: stressEntries(k).length })).filter(x => x.a != null);
+  D.gut = ks.map(k => ({ k, g: gutRec(k) })).filter(x => x.g && (x.g.chips.length || x.g.stool || x.g.text)).map(x => ({ k: x.k, chips: x.g.chips, stool: x.g.stool }));
+  D.meno = ks.map(k => ({ k, r: menoRec(k) })).filter(x => Object.keys(x.r).length);
+  D.meals = [];
+  ks.forEach(k => { const d = peekDay(k); if (!d) return; const seen = {}; realFoods(d).forEach(f => { if (!(f.feel && f.feel.chips && f.feel.chips.length)) return; const key = f.slot || 'snack'; if (!seen[key]) seen[key] = { k, chips: f.feel.chips, names: [] }; seen[key].names.push(String(f.name || '').trim()); }); Object.values(seen).forEach(m => D.meals.push(m)); });
+  D.food = ks.map(k => { const d = peekDay(k); return d && realFoods(d).length ? Object.assign({ k }, totals(d)) : null; }).filter(Boolean);
+  D.steps = ks.map(k => ({ k, n: stepsOn(k) })).filter(x => x.n > 0);
+  D.sits = new Set(S.meditations.filter(m => ks.includes(m.date)).map(m => m.date));
+  D.bp = S.bloodPressures.filter(x => { try { return ks.includes(keyOf(new Date(x.at))); } catch (e) { return false; } });
+  return D;
+}
+const sleepOn = (D, k) => { const x = D.sleepN.find(z => z.k === k); return x && x.h != null ? x.h : null; };
+function nightsWith(D, chip, min) { const a = D.sleepN.filter(x => x.chips.includes(chip)); return a.length >= min ? { n: a.length, m: D.sleepN.length, days: a.map(x => x.k) } : null; }
+function gutDaysWith(D, test, min) { const a = D.gut.filter(test); return a.length >= min ? { n: a.length, days: a.map(x => x.k) } : null; }
+function mean(a) { return a.length ? wAvg(a) : 0; }
+
+/* what each rule looks for; the numbers come from your record */
+const DETECT = {
+  legs: D => nightsWith(D, 'legs', 3),
+  woke: D => nightsWith(D, 'woke', 4),
+  hot: D => nightsWith(D, 'hot', 3),
+  shortsleep: D => { const a = D.sleepN.filter(x => x.h != null), s = a.filter(x => x.h < 6); return a.length >= 7 && s.length >= 4 ? { n: s.length, m: a.length, days: s.map(x => x.k) } : null; },
+  stresshigh: D => { const s = D.stress.filter(x => x.a >= 7); return s.length >= 3 ? { n: s.length, m: D.stress.length, days: s.map(x => x.k) } : null; },
+  stresssleep: D => {
+    const hi = D.stress.filter(x => x.a >= 6 && sleepOn(D, x.k) != null), hiKeys = D.stress.filter(x => x.a >= 6).map(x => x.k), lo = D.sleepN.filter(x => x.h != null && !hiKeys.includes(x.k));
+    return hi.length >= 3 && lo.length >= 3 ? { a: hi.length, b: lo.length, x: n1(mean(hi.map(z => sleepOn(D, z.k)))), y: n1(mean(lo.map(z => z.h))), days: hi.map(z => z.k) } : null;
+  },
+  bloat: D => {
+    const gd = D.gut.filter(x => x.chips.includes('bloated')).map(x => x.k), md = D.meals.filter(m => m.chips.includes('bloated')), days = [...new Set(gd.concat(md.map(m => m.k)))].sort();
+    if (days.length < 3) return null;
+    const cnt = {}; md.forEach(m => { new Set(m.names.map(s => s.toLowerCase()).filter(Boolean)).forEach(nm => { cnt[nm] = (cnt[nm] || 0) + 1; }); });
+    const top = Object.entries(cnt).sort((a, b) => b[1] - a[1])[0];
+    return { n: days.length, days, food: top && top[1] >= 2 ? ', ' + wPlural(top[1], 'time') + ' after a meal with ' + top[0] : '' };
+  },
+  constip: D => {
+    const r = gutDaysWith(D, x => x.chips.includes('constipated') || x.stool === 'hard', 3); if (!r) return null;
+    const fib = D.food.filter(x => x.fibre > 0); r.fibre = fib.length >= 5 ? ' Fibre averaged ' + n0(mean(fib.map(x => x.fibre))) + ' g on ' + wPlural(fib.length, 'day') + ' with food logged.' : ''; return r;
+  },
+  loose: D => gutDaysWith(D, x => x.stool === 'watery' || x.chips.includes('loose'), 3),
+  gutpain: D => gutDaysWith(D, x => x.chips.includes('pain'), 2),
+  flush: D => { const a = D.meno.filter(x => x.r.flush > 0 || x.r.sweats > 0); return a.length >= 5 ? { n: a.length, m: D.meno.length, days: a.map(x => x.k) } : null; },
+  palps: D => { const a = D.meno.filter(x => x.r.palps > 0); return a.length ? { n: a.length, days: a.map(x => x.k) } : null; },
+  periods: D => { const a = D.meno.filter(x => x.r.periods > 0); return a.length ? { n: a.length, days: a.map(x => x.k) } : null; },
+  tired: D => {
+    const tm = D.meno.filter(x => x.r.energy > 0).map(x => x.k).concat(D.meals.filter(m => m.chips.includes('tired')).map(m => m.k)), days = [...new Set(tm)].sort(); if (days.length < 4) return null;
+    const on = D.steps.filter(x => days.includes(x.k)), off = D.steps.filter(x => !days.includes(x.k));
+    return { n: days.length, days, steps: on.length >= 2 && off.length >= 2 ? ' Steps averaged ' + big(mean(on.map(x => x.n))) + ' on ' + wPlural(on.length, 'of those day') + ' with steps, and ' + big(mean(off.map(x => x.n))) + ' on ' + wPlural(off.length, 'other day') + '.' : '' };
+  },
+  protein: D => { const t = +S.profile.proteinTarget, a = D.food.filter(x => x.protein > 0); if (!(t > 0) || a.length < 5) return null; const m = mean(a.map(x => x.protein)); return m < 0.8 * t ? { n: a.length, x: n0(m), t: n0(t), days: a.map(x => x.k) } : null; },
+  kcal: D => { const t = +S.profile.kcalTarget, a = D.food.filter(x => x.kcal > 0); return t > 0 && a.length >= 5 ? { n: a.length, x: big(mean(a.map(x => x.kcal))), t: big(t), days: a.map(x => x.k) } : null; },
+  sitsleep: D => {
+    const w = D.sleepN.filter(x => x.h != null), a = w.filter(x => D.sits.has(x.k)), b = w.filter(x => !D.sits.has(x.k));
+    return a.length >= 3 && b.length >= 3 ? { a: a.length, b: b.length, x: n1(mean(a.map(z => z.h))), y: n1(mean(b.map(z => z.h))), days: a.map(z => z.k) } : null;
+  }
+};
+function fortHits(D) {
+  D = D || fortData(); const out = [];
+  RULES.forEach(r => {
+    if (['gut'].includes(r.area) && !areaOn('gut')) return; if (r.area === 'meno' && !areaOn('meno')) return;
+    const v = DETECT[r.id] && DETECT[r.id](D); if (!v) return;
+    out.push({ rule: r, v, fact: fillT(r.fact, v), talk: r.talk ? fillT(r.talk, v) : '', days: v.days || [] });
+  });
+  return out;
+}
+function urgentLines() {
+  const out = [], t = todayKey(), recent = n => wLastDays(n);
+  if (areaOn('meno')) { const k = recent(3).reverse().find(k => menoRec(k).palps === 3); if (k) out.push({ id: 'palps3', fact: fillT(URGENT[0].fact, { when: fmtDay(k) }), line: URGENT[0].line }); }
+  const hi = S.bloodPressures.filter(x => { try { return recent(7).includes(keyOf(new Date(x.at))) && (x.sys >= 180 || x.dia >= 120); } catch (e) { return false; } }).sort((a, b) => new Date(b.at) - new Date(a.at))[0];
+  if (hi) out.push({ id: 'bp180', fact: fillT(URGENT[1].fact, { x: hi.sys + '/' + hi.dia, when: fmtDay(keyOf(new Date(hi.at))) }), line: URGENT[1].line });
+  return out;
+}
+function urgentHtml() { const u = urgentLines(); return u.length ? `<section class="card stack" style="gap:6px;border-color:var(--ring,#c9a24a)" role="note">${u.map(x => `<p style="margin:0"><strong>${esc(x.fact)}</strong><br>${esc(x.line)}</p>`).join('')}</section>` : ''; }
+
+/* dismissed options never come back */
+function dismissedMap() { return (S.profile.dismissed && typeof S.profile.dismissed === 'object') ? S.profile.dismissed : {}; }
+function fortOptions(hits) {
+  const goals = S.profile.goals || [], gone = dismissedMap();
+  const all = hits.filter(h => h.rule.option && goals.includes(h.rule.goal) && !gone[h.rule.id]), by = {};
+  all.forEach(h => { (by[h.rule.area || h.rule.goal] = by[h.rule.area || h.rule.goal] || []).push(h); });
+  const lists = Object.values(by), out = [];   // one from each area first, so a single area does not fill the page
+  for (let i = 0; out.length < 4 && lists.some(l => l[i]); i++) lists.forEach(l => { if (l[i] && out.length < 4) out.push(l[i]); });
+  return out;
+}
+function dayList(days) { return days.length ? days.map(k => fmtDay(k)).join(', ') : ''; }
+
+function fortHtml() {
+  const D = fortData(), n = recordDayCount(), a = D.ks[0], b = D.ks[D.ks.length - 1], ready = n >= FORT_MIN;
+  const head = `${backBar('You', 'you-home')}<h1>Your last two weeks</h1><p class="muted small">${fmtDay(a)} to ${fmtDay(b)}. Worked out on this phone from your own record. Nothing is sent anywhere.</p>`;
+  if (!ready) return `<div class="stack">${head}${urgentHtml()}<section class="card stack"><p>This page appears once there are ${FORT_MIN} days with something recorded. So far: ${wPlural(n, 'day')} with a record.</p><p class="small muted">Nothing is needed from you. Use Prakash as you do and it will be here.</p></section>${fortActionsHtml()}</div>`;
+  const hits = fortHits(D), opts = fortOptions(hits), goals = S.profile.goals || [];
+  const rows = wholeFacts(14, D);
+  const together = hits.length ? hits.map(h => `<div class="fact" style="align-items:flex-start;flex-direction:column;gap:2px"><span class="small">${esc(h.fact)}</span>${h.days.length ? `<details class="tiny"><summary class="tiny">The days</summary>${esc(dayList(h.days))}</details>` : ''}</div>`).join('') : '<p class="small muted">Nothing stands out beside anything else in these two weeks.</p>';
+  const little = fortLittle(D);
+  const optionsBlock = !goals.length || (goals.length === 1 && goals[0] === 'see') ? `<p class="small muted">Options appear here when you choose what you would like to look at, in You, Whole picture.</p>` :
+    opts.length ? `<p class="tiny" style="margin:0">Swipe one away, or tap Not for me. Once it is gone, it stays gone.</p>` + opts.map(h => optCardHtml(h)).join('') : '<p class="small muted">Nothing to suggest from these two weeks.</p>';
+  const talkAreas = Object.keys(AREA_NAMES).map(ar => { const items = hits.filter(h => h.rule.area === ar && h.talk); return items.length ? `<details class="fold"><summary>${AREA_NAMES[ar]}</summary><ul class="small" style="padding-left:20px;margin:6px 0 4px">${items.map(h => `<li>${esc(h.talk)}</li>`).join('')}</ul></details>` : ''; }).join('');
+  return `<div class="stack">${head}${urgentHtml()}
+  <section class="card stack"><h2>The picture</h2><div class="facts">${rows.map(r => `<div class="fact" style="align-items:flex-start"><span>${r[0]}</span><span style="text-align:right"><strong style="font-weight:500;display:block">${esc(r[1])}</strong>${r[2] ? `<span class="tiny" style="display:block">${esc(r[2])}</span>` : ''}</span></div>`).join('')}</div>${little.length ? `<p class="tiny" style="margin:4px 0 0">${esc(little.join(' '))}</p>` : ''}</section>
+  <section class="card stack"><h2>What the record shows together</h2>${together}<p class="tiny" style="margin:0">Side by side only. Prakash cannot say whether one thing affects another.</p></section>
+  <section class="card stack"><h2>Options some people try</h2>${optionsBlock}</section>
+  <section class="card stack"><h2>Worth discussing with a professional</h2>${talkAreas || '<p class="small muted">Nothing from these two weeks.</p>'}<p class="tiny" style="margin:0">${SAFETY_LINE}</p></section>
+  ${fortActionsHtml()}
+  <button class="link" data-a="you" data-v="rules" style="align-self:flex-start">How these are worked out</button></div>`;
+}
+function fortLittle(D) {
+  const out = [];
+  if (D.sleepN.length < 5) out.push('Sleep: too few nights noted (' + D.sleepN.length + ') to say anything.');
+  if (D.stress.length < 5) out.push('Stress: too few days with a check-in (' + D.stress.length + ') to say anything.');
+  if (areaOn('gut') && D.gut.length < 5) out.push('Gut: too few days noted (' + D.gut.length + ') to say anything.');
+  if (areaOn('meno') && D.meno.length < 5) out.push('Symptoms: too few days checked (' + D.meno.length + ') to say anything.');
+  return out;
+}
+function optCardHtml(h) {
+  return `<div class="opt-card card stack" data-id="${h.rule.id}" style="gap:6px;touch-action:pan-y;position:relative;transition:transform .2s,opacity .2s"><span class="tiny">${esc(h.fact)}</span><p style="margin:0">${esc(h.rule.option)}</p>${h.rule.safety ? `<p class="tiny" style="margin:0">${esc(h.rule.safety)}</p>` : ''}<p class="tiny" style="margin:0">${SAFETY_LINE}</p><div class="btns"><button class="link" data-a="opt-dismiss" data-id="${h.rule.id}">Not for me</button></div></div>`;
+}
+function dismissOption(id, el) {
+  const m = S.profile.dismissed = dismissedMap(); m[id] = todayKey(); save();
+  if (el) { el.style.opacity = '0'; el.style.transform = 'translateX(' + (el._dx >= 0 ? 120 : -120) + 'px)'; setTimeout(() => render(), 180); } else render();
+}
+on('opt-dismiss', b => dismissOption(b.dataset.id, b.closest('.opt-card')));
+(function () {
+  let st = null;
+  document.addEventListener('pointerdown', e => { const c = e.target.closest && e.target.closest('.opt-card'); if (!c || e.target.closest('button')) return; st = { c, x: e.clientX, y: e.clientY }; c._dx = 0; }, true);
+  document.addEventListener('pointermove', e => { if (!st) return; const dx = e.clientX - st.x, dy = e.clientY - st.y; if (Math.abs(dy) > Math.abs(dx) * 1.5 && Math.abs(dy) > 12) { st.c.style.transform = ''; st = null; return; } st.c._dx = dx; st.c.style.transition = 'none'; st.c.style.transform = 'translateX(' + dx + 'px)'; st.c.style.opacity = String(Math.max(0.3, 1 - Math.abs(dx) / 240)); }, true);
+  const end = () => { if (!st) return; const c = st.c; st = null; c.style.transition = ''; if (Math.abs(c._dx || 0) > 90) dismissOption(c.dataset.id, c); else { c.style.transform = ''; c.style.opacity = ''; } };
+  document.addEventListener('pointerup', end, true); document.addEventListener('pointercancel', end, true);
+})();
+
+/* ---------- the readable rules page ---------- */
+function rulesText() {
+  const lines = ['PRAKASH: how the last-two-weeks page is worked out', '', RULES_NOTE, ''];
+  RULES.forEach(r => { lines.push('[' + r.id + '] ' + (AREA_NAMES[r.area] || 'General') + (r.goal ? ' · linked to goal: ' + wLabel(GOAL_CHIPS, r.goal) : ''), '  When: ' + r.when, '  The record says: ' + r.fact); if (r.option) lines.push('  Option some people try: ' + r.option); if (r.safety) lines.push('  Safety line: ' + r.safety); if (r.talk) lines.push('  Topic for a professional: ' + r.talk); lines.push(''); });
+  lines.push('URGENT ITEMS (no options, only the line to contact someone)'); URGENT.forEach(u => lines.push('[' + u.id + '] When: ' + u.when, '  The record says: ' + u.fact, '  Line: ' + u.line, ''));
+  return lines.join('\n');
+}
+function rulesHtml() {
+  return `<div class="stack">${backBar('Your last two weeks', 'fort-back')}<h1>How these are worked out</h1><p class="muted small">${esc(RULES_NOTE)}</p>
+  ${RULES.map(r => `<section class="card stack" style="gap:4px"><span class="tiny">${esc(AREA_NAMES[r.area] || 'General')}${r.goal ? ' · goal: ' + esc(wLabel(GOAL_CHIPS, r.goal)) : ''}</span><p class="small" style="margin:0"><strong>When:</strong> ${esc(r.when)}</p><p class="small" style="margin:0"><strong>The record says:</strong> ${esc(r.fact)}</p>${r.option ? `<p class="small" style="margin:0"><strong>Option:</strong> ${esc(r.option)}</p>` : ''}${r.safety ? `<p class="small" style="margin:0"><strong>Safety line:</strong> ${esc(r.safety)}</p>` : ''}${r.talk ? `<p class="small" style="margin:0"><strong>Professional topic:</strong> ${esc(r.talk)}</p>` : ''}</section>`).join('')}
+  <section class="card stack" style="gap:4px"><h2>Urgent items</h2>${URGENT.map(u => `<p class="small" style="margin:0"><strong>When:</strong> ${esc(u.when)}<br>${esc(u.line)}</p>`).join('')}</section>
+  <button class="btn" data-a="rules-download">Save these words as text</button></div>`;
+}
+on('fort-back', () => go('you', 'fort'));
+on('rules-download', () => download('prakash-rules-' + todayKey() + '.txt', new Blob([rulesText()], { type: 'text/plain' })));
+
+/* ---------- the doctor summary and the plain record ---------- */
+function reportSections(kind) {
+  const D = fortData(), hits = fortHits(D), secs = [], line = (a, b) => a + ': ' + b;
+  const rows = wholeFacts(14, D), pick = names => rows.filter(r => names.includes(r[0])).map(r => line(r[0], r[1] + (r[2] ? ' (' + r[2] + ')' : '')));
+  const dayLines = (list, f) => list.map(f).filter(Boolean);
+  if (kind === 'doctor') {
+    secs.push(['Stress', pick(['Stress']).concat(dayLines(D.stress, x => fmtDay(x.k) + ': ' + stressEntries(x.k).map(e => e.n).join(', ') + ' (average ' + x.a + ')'))]);
+    secs.push(['Sleep', pick(['Sleep']).concat(dayLines(D.sleepN, x => fmtDay(x.k) + ': ' + [x.h != null ? x.h + ' h' : '', x.r != null ? 'rested ' + x.r + ' of 5' : '', x.chips.map(c => wLabel(REST_CHIPS, c).toLowerCase()).join(', ')].filter(Boolean).join(', '))), ]);
+    if (areaOn('meno')) secs.push(['Symptoms', pick(['Symptoms']).concat(dayLines(D.meno, x => fmtDay(x.k) + ': ' + (Object.keys(x.r).filter(s => x.r[s] > 0).map(s => wLabel(MENO_SYMPTOMS, s).toLowerCase() + ' ' + MENO_LEVELS[x.r[s]].toLowerCase()).join(', ') || 'checked, none')))]);
+    if (areaOn('gut')) secs.push(['Gut', pick(['Gut']).concat(dayLines(D.gut, x => fmtDay(x.k) + ': ' + [x.chips.map(c => wLabel(GUT_CHIPS, c).toLowerCase()).join(', '), x.stool ? 'stool ' + wLabel(STOOL_CHIPS, x.stool).toLowerCase() : ''].filter(Boolean).join(', '))), ]);
+    if (D.bp.length) secs.push(['Blood pressure', D.bp.slice().sort((a, b) => new Date(a.at) - new Date(b.at)).map(x => fmtDay(keyOf(new Date(x.at))) + ': ' + x.sys + '/' + x.dia + ', pulse ' + x.pulse)]);
+    const talk = hits.filter(h => h.talk).map(h => AREA_NAMES[h.rule.area] + ': ' + h.talk); secs.push(['Topics the record raises', talk.length ? talk : ['Nothing stood out in these two weeks.']]);
+  } else {
+    secs.push(['The picture, last 14 days', rows.map(r => line(r[0], r[1] + (r[2] ? ' (' + r[2] + ')' : '')))]);
+    secs.push(['Day by day', D.ks.map(k => { const d = peekDay(k), parts = []; if (d) { const t = totals(d); if (realFoods(d).length) parts.push(wPlural(realFoods(d).length, 'food') + ', ' + big(t.kcal) + ' calories, ' + n0(t.protein) + ' g protein'); if (stepsOn(k) > 0) parts.push(big(stepsOn(k)) + ' steps'); if (+d.sleep > 0) parts.push('sleep ' + d.sleep + ' h'); if (d.rested >= 1) parts.push('rested ' + d.rested + ' of 5'); if (stressEntries(k).length) parts.push('stress ' + stressEntries(k).map(x => x.n).join(', ')); if (+d.walkMin > 0) parts.push('walking ' + d.walkMin + ' min'); } const g = gutRec(k); if (areaOn('gut') && g && (g.chips.length || g.stool)) parts.push('gut: ' + g.chips.map(c => wLabel(GUT_CHIPS, c).toLowerCase()).join(', ')); const mr = menoRec(k); if (areaOn('meno') && Object.keys(mr).length) parts.push('symptoms noted'); const sit = S.meditations.filter(m => m.date === k); if (sit.length) parts.push(sit.map(m => sitName(m) + ' ' + m.minutes + ' min').join(', ')); const wo = S.workouts.filter(w => w.date === k); if (wo.length) parts.push(wPlural(wo.length, 'workout')); return fmtDay(k) + ': ' + (parts.join(' · ') || 'nothing recorded'); })]);
+    secs.push(['What the record shows together', hits.length ? hits.map(h => h.fact) : ['Nothing stood out beside anything else.']]);
+  }
+  return secs;
+}
+function reportText(kind) {
+  const D = fortData(), title = kind === 'doctor' ? 'Summary for a doctor or pharmacist' : 'My record, last two weeks';
+  const out = ['PRAKASH · ' + title, fmtDay(D.ks[0]) + ' to ' + fmtDay(D.ks[D.ks.length - 1]), 'Written on this phone from my own record. Not a diagnosis.', ''];
+  reportSections(kind).forEach(s => { out.push(s[0].toUpperCase()); s[1].forEach(l => out.push('  ' + l)); out.push(''); });
+  out.push(SAFETY_LINE); return out.join('\n');
+}
+function reportHtml(kind) {
+  const D = fortData(), title = kind === 'doctor' ? 'Summary for a doctor or pharmacist' : 'My record, last two weeks';
+  return `<h1 style="font-size:24px">${title}</h1><p>${fmtDay(D.ks[0])} to ${fmtDay(D.ks[D.ks.length - 1])}. Written on this phone from my own record. Not a diagnosis.</p>${reportSections(kind).map(s => `<h2 style="font-size:17px;margin:14px 0 4px">${esc(s[0])}</h2>${s[1].map(l => `<div>${esc(l)}</div>`).join('')}`).join('')}<p style="margin-top:14px">${SAFETY_LINE}</p>`;
+}
+const isNativeApp = () => { try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch (e) { return false; } };
+function fortActionsHtml() {
+  return `<section class="card stack"><h2>To take with you</h2><p class="muted small">Made on this phone when you tap. Nothing is uploaded.</p>
+  <div class="stack" style="gap:6px"><strong class="small">Summary for a doctor or pharmacist</strong><p class="tiny" style="margin:0">Stress, sleep, symptoms and gut for the last two weeks, with topics worth raising.</p><div class="btns">${isNativeApp() ? '' : '<button class="btn" data-a="rep-print" data-kind="doctor">Print or save as PDF</button>'}<button class="btn" data-a="rep-text" data-kind="doctor">Save or send as text</button></div></div>
+  <div class="stack" style="gap:6px"><strong class="small">My record, last two weeks</strong><p class="tiny" style="margin:0">Everything recorded, day by day, in plain words.</p><div class="btns">${isNativeApp() ? '' : '<button class="btn" data-a="rep-print" data-kind="record">Print or save as PDF</button>'}<button class="btn" data-a="rep-text" data-kind="record">Save or send as text</button></div></div></section>`;
+}
+on('rep-print', b => { $('#bp-report').innerHTML = reportHtml(b.dataset.kind); window.print(); });
+on('rep-text', b => download('prakash-' + (b.dataset.kind === 'doctor' ? 'doctor-summary-' : 'record-') + todayKey() + '.txt', new Blob([reportText(b.dataset.kind)], { type: 'text/plain' })));
+function fortRowSummary() { const n = recordDayCount(); return n >= FORT_MIN ? 'Facts side by side, options, and a summary to take with you' : 'Appears after ' + FORT_MIN + ' days with a record (' + n + ' so far)'; }
 
 /* ---------- setup: one optional step ---------- */
 function lookStepHtml() {
@@ -1722,7 +2017,7 @@ function energyFold(k) {
   } catch (err) { return inner0; }
 }
 /* You: the same rows, in clear groups. A row with an unknown name lands in the last group. */
-const YOU_GROUPS = [['About you', ['whole', 'goals', 'body', 'mirror']], ['Your data', ['backup', 'health']], ['Prakash', ['settings', 'about']]];
+const YOU_GROUPS = [['About you', ['whole', 'fort', 'goals', 'body', 'mirror']], ['Your data', ['backup', 'health']], ['Prakash', ['settings', 'about']]];
 function youGroupRows(rows) {
   const by = {}, used = {}; rows.forEach(r => { by[r[0]] = r; });
   const row = r => `<button class="navrow" data-a="you" data-v="${r[0]}"><span>${esc(r[1])}<small>${esc(r[2])}</small></span></button>`;
@@ -4510,6 +4805,7 @@ function youHome() {
     ['mirror', 'Ask the mirror', 'A question about your own logs, answered with facts'],
     ['goals', 'Goals and your day', (tgt('kcalTarget') ? big(p.kcalTarget) + ' calories' : 'No calorie target yet') + (p.wake ? ' · wake ' + p.wake : '') + (p.bed ? ' · bed ' + p.bed : '')],
     ['whole', 'Whole picture', wholeRowSummary()],
+    ['fort', 'Your last two weeks', fortRowSummary()],
     ['backup', 'Backup and restore', age == null ? 'Everything lives on this phone' : 'Last backup ' + (age === 0 ? 'today' : age === 1 ? 'yesterday' : age + ' days ago')],
     ['settings', 'Settings', 'What to show, units, Gemini, meditation music'],
     ['about', 'About Prakash', 'What’s new, and a note on privacy']
@@ -4990,6 +5286,7 @@ function aboutHtml() {
   <section class="card stack" style="gap:8px"><h2>Why a mirror</h2><p class="small">In Kashmir Shaivism, <i>prakāśa</i> is light: the plain awareness in which everything shows itself. <i>Vimarśa</i> is that light knowing itself, the way a mirror shows a face without adding to it.</p><p class="small">Prakash tries to do only the second part. It shows your day back to you, numbers included: what you ate, how you moved, when you sat. The numbers are there to be seen, not to grade you. The seeing is yours.</p><p class="small">What looks through all of this, the seeing itself, Kashmir Shaivism calls Shiva. Prakash doesn’t show that. It only leaves room for it.</p></section>
   <section class="card stack" style="gap:8px"><p class="small">Eat, move, sit, pray, listen, write. Six ways of looking at the same day. None of it is a course and none of it needs finishing.</p></section>
   <details class="fold card" style="padding:0 16px"><summary>What’s new</summary><ul class="small" style="padding-left:20px;margin:0 0 14px;display:flex;flex-direction:column;gap:6px">
+  <li>1.15.0: after 14 days with records, a page called Your last two weeks lays the record side by side, with the days behind each number. If you chose goals in Whole picture it also offers a few options some people try, which you can swipe away for good. Each area has a list of things worth discussing with a professional, and you can make a summary for a doctor or pharmacist, or a plain record of the two weeks, on this phone. The words it uses are all in one readable list (How these are worked out). Nothing is sent anywhere and nothing you saved has changed.</li>
   <li>1.14.0: Prakash now looks at the whole person: body, mind and heart. A quick stress check-in, two optional taps on waking for how rested you feel, and how a meal felt, asked after you save it. Optional gut and menopause records, off until you turn them on in You > Whole picture. The numbers behind each food (protein, carbs, fat, fibre), and a folded Today card that shows the last seven days side by side. The Stop has plainer words. Everything is stored on this phone and included in your backup, and nothing you saved before has changed.</li>
   <li>1.13.3: Today puts whatever is asking for you now above the rings and folds the Energy card to one line. The Stop explains itself for your first three signals, Practice says what each part is for, and You is grouped. Your saved data is unchanged.</li>
   <li>1.13.2: Listen wording made accurate, and a new install no longer shows a ‘where you left off’ card. Your saved data is unchanged.</li>
@@ -4998,7 +5295,7 @@ function aboutHtml() {
   <li>1.12.0: training became your own plan. You answer a few questions, one AI request drafts a plan, you review it, and nothing changes until you choose Use this plan. Every saved workout stayed exactly as it was.</li></ul></details>
   <p class="small muted" style="margin:0">Not medical advice. If you train with a health condition, follow your clinician's guidance.</p><p class="tiny" style="text-align:center;margin-top:10px">Prakash · ${VERSION}</p></div>`;
 }
-R.you = function () { const v = view.you; return ({ mirror: mirrorHtml, how: howHtml, units: unitsHtml, home: youHome, body: bodyHtml, bp: bpHtml, goals: goalsHtml, settings: settingsHtml, targets: goalsHtml, rhythm: goalsHtml, gemini: geminiHtml, moreai: moreAiHtml, lookup: lookupHtml, staples: staplesHtml, sections: sectionsHtml, music: musicHtml, backup: backupHtml, whole: wholePageHtml, about: aboutHtml }[v] || youHome)(); };
+R.you = function () { const v = view.you; return ({ fort: fortHtml, rules: rulesHtml, mirror: mirrorHtml, how: howHtml, units: unitsHtml, home: youHome, body: bodyHtml, bp: bpHtml, goals: goalsHtml, settings: settingsHtml, targets: goalsHtml, rhythm: goalsHtml, gemini: geminiHtml, moreai: moreAiHtml, lookup: lookupHtml, staples: staplesHtml, sections: sectionsHtml, music: musicHtml, backup: backupHtml, whole: wholePageHtml, about: aboutHtml }[v] || youHome)(); };
 /* ================= SETUP ================= */
 function ageOf(dob) { if (!dob) return null; const d = new Date(dob + 'T12:00:00'), n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n.getMonth() < d.getMonth() || (n.getMonth() === d.getMonth() && n.getDate() < d.getDate())) a--; return a > 0 && a < 120 ? a : null; }
 function parseHeight(v) { const r = String(v || '').trim().toLowerCase().replace(/\s+/g, ''); if (!r) return null; let cm = null, m; if ((m = r.match(/^(\d+(?:\.\d+)?)cm$/))) cm = +m[1]; else if ((m = r.match(/^(\d)(?:'|ft|’)(\d+(?:\.\d+)?)?(?:"|in|”|'')?$/))) cm = (+m[1] * 12 + +(m[2] || 0)) * 2.54; else if (/^\d+(?:\.\d+)?$/.test(r)) { cm = +r; if (cm < 3) cm *= 100; } return cm >= 90 && cm <= 250 ? n1(cm) : null; }
