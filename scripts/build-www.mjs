@@ -64,7 +64,7 @@ const patches = [
   // You tab: a quiet "Health" row and its screen.
   ["    ['settings', 'Settings', 'What to show, units, Gemini, meditation music'],",
    "    PH.row(),\n    ['settings', 'Settings', 'What to show, units, Gemini, meditation music'],"],
-  ["backup: backupHtml, about: aboutHtml }[v]", "backup: backupHtml, health: PH.view, about: aboutHtml }[v]"],
+  ["backup: backupHtml, whole: wholePageHtml, about: aboutHtml }[v]", "backup: backupHtml, whole: wholePageHtml, health: PH.view, about: aboutHtml }[v]"],
   ["R.you = function () { const v = view.you;",
    "PH.bindApp({ on, render, backBar, esc, big, toast, openSheet, closeSheet, confirmSheet, save, setSteps }); R.you = function () { const v = view.you;"],
   // Spotify: an Android WebView cannot open Chrome's intent:// links, and Capacitor swallows the failure.
