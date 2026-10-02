@@ -342,9 +342,9 @@ table.t th,table.t td{padding:8px 6px;border-bottom:1px solid var(--hair2);text-
 </div>
 <nav class="tabs" id="tabs" aria-label="Main">
 <button data-tab="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>Today</button>
-<button data-tab="food"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h18a9 9 0 0 1-18 0z"/><path d="M9 8c0-2 2-2 2-4M14 8c0-2 2-2 2-4"/></svg>Food</button>
-<button data-tab="train"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 7v10M3 9v6M18 7v10M21 9v6M6 12h12"/></svg>Train</button>
-<button data-tab="practice"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4c2.5 3 2.5 7 0 10-2.5-3-2.5-7 0-10z"/><path d="M4 12c3 0 6 1.5 8 5 2-3.5 5-5 8-5-1 5-4.5 8-8 8s-7-3-8-8z"/></svg>Practice</button>
+<button data-tab="body"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v6M6.5 10.5 12 8l5.5 2.5M9 21l3-7 3 7"/></svg>Body</button>
+<button data-tab="mind"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4c2.5 3 2.5 7 0 10-2.5-3-2.5-7 0-10z"/><path d="M4 12c3 0 6 1.5 8 5 2-3.5 5-5 8-5-1 5-4.5 8-8 8s-7-3-8-8z"/></svg>Mind</button>
+<button data-tab="heart"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.4a4.2 4.2 0 0 1 7.5 2.4C19.5 15.4 12 20 12 20z"/></svg>Heart</button>
 <button data-tab="you"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>You</button>
 </nav>
 <script>
@@ -576,16 +576,15 @@ let tab = 'today';
 const view = { food: 'day', train: 'home', practice: 'sit', you: 'home' };
 const R = {};
 function render() {
-  $$('nav.tabs button').forEach(b => { b.setAttribute('aria-current', String(b.dataset.tab === tab)); });
-  const m = mods();
-  $$('nav.tabs button').forEach(b => { const k = b.dataset.tab; b.hidden = (k === 'food' && !m.food) || (k === 'train' && !m.train) || (k === 'practice' && !m.mind && !m.spiritual); });
+  const m = mods(), home = navHome();
+  $$('nav.tabs button').forEach(b => { const k = b.dataset.tab; b.setAttribute('aria-current', String(k === home)); b.hidden = (k === 'body' && !m.food && !m.train) || (k === 'mind' && !m.mind) || (k === 'heart' && !m.spiritual); });
   clearTickers();
   const main = $('#main');
   main.oninput = null; main.onchange = null;
   // before setup is done there is only the setup screen: no Today underneath, no tabs
   const nav = $('#tabs'); if (nav) nav.hidden = !S.profile.setupDone;
   if (!S.profile.setupDone) { main.innerHTML = ''; return; }
-  main.innerHTML = R[tab]();
+  main.innerHTML = bodySwitchIn(R[tab]());
   if (R[tab + 'After']) R[tab + 'After'](main);
   if (typeof fillMealPhotos === 'function') fillMealPhotos(main);
   syncWake();
@@ -599,7 +598,25 @@ function tabHome(t) {
   if (t === 'you') { view.you = 'home'; if (typeof mirrorA !== 'undefined') { mirrorA = null; mirrorQ = ''; } }   // the mirror's answer is never kept
   if (t === 'practice') { if (typeof sitDate !== 'undefined') sitDate = null; if (typeof jSpeakStop === 'function') jSpeakStop(); journalMode = 'home'; journalEdit = null; listenCh = null; listenTheme = null; const v = practiceViews(); view.practice = (v[0] || ['sit'])[0]; }
 }
-$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (!b) return; tabHome(b.dataset.tab); go(b.dataset.tab); });
+/* 1.15.0: the bottom bar reads Today, Body, Mind, Heart, You. The screens underneath are the same as before:
+   Body = Food and Train, Mind = Sit and Write, Heart = Pray and Listen. Nothing is moved or renamed in the data. */
+const HEART_VIEWS = ['pray', 'listen'];
+function navHome() { if (tab === 'food' || tab === 'train') return 'body'; if (tab === 'practice') return HEART_VIEWS.includes(view.practice) ? 'heart' : 'mind'; return tab; }
+function navTarget(n) {
+  const m = mods();
+  if (n === 'body') return m.food ? 'food' : 'train';
+  if (n === 'mind') { view.practice = m.mind ? 'sit' : 'pray'; return 'practice'; }
+  if (n === 'heart') { view.practice = m.spiritual ? 'pray' : 'sit'; return 'practice'; }
+  return n;
+}
+function bodySwitchIn(html) {
+  const m = mods(); if (!(m.food && m.train)) return html;
+  const on = (tab === 'food' && view.food === 'day') ? 'food' : (tab === 'train' && view.train === 'home' && !(draft && !woAway)) ? 'train' : null; if (!on) return html;
+  const sw = `<h1>Body</h1><nav class="seg" aria-label="Body">${[['food', 'Eat'], ['train', 'Move']].map(x => `<button data-a="body-sw" data-v="${x[0]}" aria-current="${on === x[0]}" style="font-size:16px">${x[1]}</button>`).join('')}</nav>`;
+  return html.replace(on === 'food' ? '<h1>Food</h1>' : '<h1>Train</h1>', sw);
+}
+on('body-sw', b => { tabHome(b.dataset.v); go(b.dataset.v); });
+$('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (!b) return; const t = b.dataset.tab, tg = navTarget(t); const keep = view.practice; tabHome(tg); if (tg === 'practice') view.practice = keep; go(tg); });
 let tickers = [];
 function ticker(fn, ms) { fn(); tickers.push(setInterval(fn, ms || 1000)); }
 function clearTickers() { tickers.forEach(clearInterval); tickers = []; }
@@ -1514,7 +1531,7 @@ function areaOn(a) { const ar = S.profile.areas; return !!(ar && ar[a]); }
 function wLastDays(n) { const t = todayKey(), out = []; for (let i = n - 1; i >= 0; i--) out.push(addDays(t, -i)); return out; }
 function noonOf(k) { return new Date(k + 'T12:00:00').getTime(); }
 /* open or closed state of the folded Today cards survives a redraw */
-let howOpen = false, wholeOpen = false;
+let howOpen = false, wholeOpen = false, fortOptsOpen = false;
 document.addEventListener('toggle', e => { const t = e.target; if (!t || !t.classList) return; if (t.classList.contains('today-how')) howOpen = !!t.open; if (t.classList.contains('today-whole')) wholeOpen = !!t.open; }, true);
 
 /* ---------- stress ---------- */
@@ -1663,9 +1680,10 @@ function wholeFacts(days, D) {
   return rows;
 }
 function wWordCount(n, w) { return wPlural(n, w); }
+const factRow = r => String(r[1]).length > 26 ? `<div class="fact" style="flex-direction:column;gap:2px"><span>${r[0]}</span><strong style="font-weight:500">${esc(r[1])}</strong>${r[2] ? `<span class="tiny">${esc(r[2])}</span>` : ''}</div>` : `<div class="fact" style="align-items:flex-start"><span>${r[0]}</span><span style="text-align:right"><strong style="font-weight:500;display:block">${esc(r[1])}</strong>${r[2] ? `<span class="tiny" style="display:block">${esc(r[2])}</span>` : ''}</span></div>`;
 function wholeMirrorHtml() {
   const rows = wholeFacts();
-  return `<details class="card fold today-whole"${wholeOpen ? ' open' : ''}><summary><span>The whole picture<span class="tiny" style="display:block;font-weight:400;margin-top:2px">Body, mind and heart · last 7 days</span></span></summary>${urgentHtml()}<div class="facts" style="padding-top:6px">${rows.map(r => `<div class="fact" style="align-items:flex-start"><span>${r[0]}</span><span style="text-align:right"><strong style="font-weight:500;display:block">${esc(r[1])}</strong>${r[2] ? `<span class="tiny" style="display:block">${esc(r[2])}</span>` : ''}</span></div>`).join('')}</div><p class="tiny" style="margin:6px 0 0">Plain facts from your own record. They sit side by side; none of them is a verdict.</p>${fortReady() ? `<button class="link" data-a="you" data-v="fort" style="padding:6px 0 0">Your last two weeks</button>` : ''}</details>`;
+  return `<details class="card fold today-whole"${wholeOpen ? ' open' : ''}><summary><span>The whole picture<span class="tiny" style="display:block;font-weight:400;margin-top:2px">Body, mind and heart · last 7 days</span></span></summary>${urgentHtml()}<div class="facts" style="padding-top:6px">${rows.map(factRow).join('')}</div><p class="tiny" style="margin:6px 0 0">Plain facts from your own record. They sit side by side; none of them is a verdict.</p>${fortReady() ? `<button class="link" data-a="you" data-v="fort" style="padding:6px 0 0">Your last two weeks</button>` : ''}</details>`;
 }
 
 /* ---------- You > Whole picture: goals, optional areas, and the calm record ---------- */
@@ -1766,6 +1784,8 @@ const RULES = [
     safety: 'General information, not medical advice. A pharmacist or dietitian can talk through your needs.' },
   { id: 'kcal', area: '', goal: 'weight', when: 'At least 5 days with food logged and a calorie target set',
     fact: 'Calories averaged {x} on {n} days with food logged. Your own target is {t}.', option: '', safety: '' },
+  { id: 'workouts', area: '', goal: 'strength', when: 'Workouts logged on 2 or more days',
+    fact: 'Workouts were logged on {n} days. The longest gap between two of them was {x} days.', option: '', safety: '' },
   { id: 'sitsleep', area: '', goal: 'see', when: 'At least 3 days with a sit and 3 without, each with sleep logged',
     fact: 'Sleep averaged {x} h on {a} days with a sit, and {y} h on {b} days without. They sit side by side; the record cannot say whether one affects the other.',
     option: '', safety: '' }
@@ -1850,6 +1870,7 @@ const DETECT = {
   },
   protein: D => { const t = +S.profile.proteinTarget, a = D.food.filter(x => x.protein > 0); if (!(t > 0) || a.length < 5) return null; const m = mean(a.map(x => x.protein)); return m < 0.8 * t ? { n: a.length, x: n0(m), t: n0(t), days: a.map(x => x.k) } : null; },
   kcal: D => { const t = +S.profile.kcalTarget, a = D.food.filter(x => x.kcal > 0); return t > 0 && a.length >= 5 ? { n: a.length, x: big(mean(a.map(x => x.kcal))), t: big(t), days: a.map(x => x.k) } : null; },
+  workouts: D => { const w = [...new Set(S.workouts.filter(x => D.ks.includes(x.date)).map(x => x.date))].sort(); if (w.length < 2) return null; let g = 0; for (let i = 1; i < w.length; i++) g = Math.max(g, Math.round((dateOf(w[i]) - dateOf(w[i - 1])) / 864e5)); return { n: w.length, x: g, days: w }; },
   sitsleep: D => {
     const w = D.sleepN.filter(x => x.h != null), a = w.filter(x => D.sits.has(x.k)), b = w.filter(x => !D.sits.has(x.k));
     return a.length >= 3 && b.length >= 3 ? { a: a.length, b: b.length, x: n1(mean(a.map(z => z.h))), y: n1(mean(b.map(z => z.h))), days: a.map(z => z.k) } : null;
@@ -1893,11 +1914,12 @@ function fortHtml() {
   const rows = wholeFacts(14, D);
   const together = hits.length ? hits.map(h => `<div class="fact" style="align-items:flex-start;flex-direction:column;gap:2px"><span class="small">${esc(h.fact)}</span>${h.days.length ? `<details class="tiny"><summary class="tiny">The days</summary>${esc(dayList(h.days))}</details>` : ''}</div>`).join('') : '<p class="small muted">Nothing stands out beside anything else in these two weeks.</p>';
   const little = fortLittle(D);
-  const optionsBlock = !goals.length || (goals.length === 1 && goals[0] === 'see') ? `<p class="small muted">Options appear here when you choose what you would like to look at, in You, Whole picture.</p>` :
+  const optionsBlock = !fortOptsOpen ? `<p class="small muted" style="margin:0">Ideas other people try for the things above. Only if you want to see them.</p><button class="btn" data-a="opts-show">Show me what some people try</button>` : !goals.length || (goals.length === 1 && goals[0] === 'see') ? `<p class="small muted">Options appear here when you choose what you would like to look at, in You, Whole picture.</p>` :
     opts.length ? `<p class="tiny" style="margin:0">Swipe one away, or tap Not for me. Once it is gone, it stays gone.</p>` + opts.map(h => optCardHtml(h)).join('') : '<p class="small muted">Nothing to suggest from these two weeks.</p>';
   const talkAreas = Object.keys(AREA_NAMES).map(ar => { const items = hits.filter(h => h.rule.area === ar && h.talk); return items.length ? `<details class="fold"><summary>${AREA_NAMES[ar]}</summary><ul class="small" style="padding-left:20px;margin:6px 0 4px">${items.map(h => `<li>${esc(h.talk)}</li>`).join('')}</ul></details>` : ''; }).join('');
   return `<div class="stack">${head}${urgentHtml()}
-  <section class="card stack"><h2>The picture</h2><div class="facts">${rows.map(r => `<div class="fact" style="align-items:flex-start"><span>${r[0]}</span><span style="text-align:right"><strong style="font-weight:500;display:block">${esc(r[1])}</strong>${r[2] ? `<span class="tiny" style="display:block">${esc(r[2])}</span>` : ''}</span></div>`).join('')}</div>${little.length ? `<p class="tiny" style="margin:4px 0 0">${esc(little.join(' '))}</p>` : ''}</section>
+  <p style="margin:2px 2px 0">${hits.length ? wPlural(hits.length, 'thing') + ' in these two weeks sit beside each other below.' : 'Nothing stands out beside anything else in these two weeks.'} Days with nothing recorded are simply left out.</p>
+  <details class="card fold"><summary><h2 style="margin:0">The picture</h2></summary><div class="stack" style="padding-top:6px"><div class="facts">${rows.map(factRow).join('')}</div>${little.length ? `<p class="tiny" style="margin:4px 0 0">${esc(little.join(' '))}</p>` : ''}</div></details>
   <section class="card stack"><h2>What the record shows together</h2>${together}<p class="tiny" style="margin:0">Side by side only. Prakash cannot say whether one thing affects another.</p></section>
   <section class="card stack"><h2>Options some people try</h2>${optionsBlock}</section>
   <section class="card stack"><h2>Worth discussing with a professional</h2>${talkAreas || '<p class="small muted">Nothing from these two weeks.</p>'}<p class="tiny" style="margin:0">${SAFETY_LINE}</p></section>
@@ -1919,6 +1941,7 @@ function dismissOption(id, el) {
   const m = S.profile.dismissed = dismissedMap(); m[id] = todayKey(); save();
   if (el) { el.style.opacity = '0'; el.style.transform = 'translateX(' + (el._dx >= 0 ? 120 : -120) + 'px)'; setTimeout(() => render(), 180); } else render();
 }
+on('opts-show', () => { fortOptsOpen = true; render(); });
 on('opt-dismiss', b => dismissOption(b.dataset.id, b.closest('.opt-card')));
 (function () {
   let st = null;
@@ -1955,6 +1978,7 @@ function reportSections(kind) {
     if (areaOn('meno')) secs.push(['Symptoms', pick(['Symptoms']).concat(dayLines(D.meno, x => fmtDay(x.k) + ': ' + (Object.keys(x.r).filter(s => x.r[s] > 0).map(s => wLabel(MENO_SYMPTOMS, s).toLowerCase() + ' ' + MENO_LEVELS[x.r[s]].toLowerCase()).join(', ') || 'checked, none')))]);
     if (areaOn('gut')) secs.push(['Gut', pick(['Gut']).concat(dayLines(D.gut, x => fmtDay(x.k) + ': ' + [x.chips.map(c => wLabel(GUT_CHIPS, c).toLowerCase()).join(', '), x.stool ? 'stool ' + wLabel(STOOL_CHIPS, x.stool).toLowerCase() : ''].filter(Boolean).join(', '))), ]);
     if (D.bp.length) secs.push(['Blood pressure', D.bp.slice().sort((a, b) => new Date(a.at) - new Date(b.at)).map(x => fmtDay(keyOf(new Date(x.at))) + ': ' + x.sys + '/' + x.dia + ', pulse ' + x.pulse)]);
+    if (S.profile.medicines) secs.push(['Medicines (typed by me)', [S.profile.medicines]]);
     const talk = hits.filter(h => h.talk).map(h => AREA_NAMES[h.rule.area] + ': ' + h.talk); secs.push(['Topics the record raises', talk.length ? talk : ['Nothing stood out in these two weeks.']]);
   } else {
     secs.push(['The picture, last 14 days', rows.map(r => line(r[0], r[1] + (r[2] ? ' (' + r[2] + ')' : '')))]);
@@ -1975,12 +1999,18 @@ function reportHtml(kind) {
 }
 const isNativeApp = () => { try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch (e) { return false; } };
 function fortActionsHtml() {
+  const meds = esc(S.profile.medicines || '');
   return `<section class="card stack"><h2>To take with you</h2><p class="muted small">Made on this phone when you tap. Nothing is uploaded.</p>
-  <div class="stack" style="gap:6px"><strong class="small">Summary for a doctor or pharmacist</strong><p class="tiny" style="margin:0">Stress, sleep, symptoms and gut for the last two weeks, with topics worth raising.</p><div class="btns">${isNativeApp() ? '' : '<button class="btn" data-a="rep-print" data-kind="doctor">Print or save as PDF</button>'}<button class="btn" data-a="rep-text" data-kind="doctor">Save or send as text</button></div></div>
-  <div class="stack" style="gap:6px"><strong class="small">My record, last two weeks</strong><p class="tiny" style="margin:0">Everything recorded, day by day, in plain words.</p><div class="btns">${isNativeApp() ? '' : '<button class="btn" data-a="rep-print" data-kind="record">Print or save as PDF</button>'}<button class="btn" data-a="rep-text" data-kind="record">Save or send as text</button></div></div></section>`;
+  <div><label class="lab" for="fort-meds">Medicines I take (optional, for the doctor summary)</label><input class="input" id="fort-meds" maxlength="300" value="${meds}" placeholder="Typed by you. Names only."></div>
+  <button class="btn primary" data-a="take-open">Take this with you</button></section>`;
 }
-on('rep-print', b => { $('#bp-report').innerHTML = reportHtml(b.dataset.kind); window.print(); });
-on('rep-text', b => download('prakash-' + (b.dataset.kind === 'doctor' ? 'doctor-summary-' : 'record-') + todayKey() + '.txt', new Blob([reportText(b.dataset.kind)], { type: 'text/plain' })));
+on('take-open', () => {
+  const nat = isNativeApp(), row = (kind, title, sub) => `<div class="stack" style="gap:6px"><strong class="small">${title}</strong><p class="tiny" style="margin:0">${sub}</p><div class="btns">${nat ? '' : `<button class="btn" data-a="rep-print" data-kind="${kind}">Print or save as PDF</button>`}<button class="btn" data-a="rep-text" data-kind="${kind}">Save or send as text</button></div></div>`;
+  openSheet(`<div class="stack">${row('doctor', 'Summary for a doctor or pharmacist', 'Stress, sleep, symptoms and gut, with topics worth raising.')}${row('record', 'My record, last two weeks', 'Everything recorded, day by day, in plain words.')}</div>`, { title: 'Take this with you' });
+});
+document.addEventListener('change', e => { const t = e.target; if (t && t.id === 'fort-meds') { const v = t.value.trim(); if (v) S.profile.medicines = v; else delete S.profile.medicines; save(); } });
+on('rep-print', b => { closeSheet(); $('#bp-report').innerHTML = reportHtml(b.dataset.kind); window.print(); });
+on('rep-text', b => { closeSheet(); download('prakash-' + (b.dataset.kind === 'doctor' ? 'doctor-summary-' : 'record-') + todayKey() + '.txt', new Blob([reportText(b.dataset.kind)], { type: 'text/plain' })); });
 function fortRowSummary() { const n = recordDayCount(); return n >= FORT_MIN ? 'Facts side by side, options, and a summary to take with you' : 'Appears after ' + FORT_MIN + ' days with a record (' + n + ' so far)'; }
 
 /* ---------- setup: one optional step ---------- */
@@ -4292,7 +4322,7 @@ on('yoga-retry', () => ytMount());
 /* ================= PRACTICE ================= */
 function practiceViews() { const m = mods(), v = []; if (m.mind) v.push(['sit', 'Sit']); if (m.spiritual) v.push(['pray', 'Pray'], ['listen', 'Listen']); if (m.mind) v.push(['write', 'Write']); return v; }
 on('pv', b => { view.practice = b.dataset.v; sitDate = null; listenCh = null; listenTheme = null; journalMode = 'home'; render(); window.scrollTo(0, 0); });
-function practiceNav() { const v = practiceViews(); return `<nav class="seg" aria-label="Practice">${v.map(x => `<button data-a="pv" data-v="${x[0]}" aria-current="${view.practice === x[0]}" style="font-size:16px">${x[1]}</button>`).join('')}</nav>`; }
+function practiceNav() { const heart = HEART_VIEWS.includes(view.practice), v = practiceViews().filter(x => HEART_VIEWS.includes(x[0]) === heart); if (v.length < 2) return ''; return `<nav class="seg" aria-label="Practice">${v.map(x => `<button data-a="pv" data-v="${x[0]}" aria-current="${view.practice === x[0]}" style="font-size:16px">${x[1]}</button>`).join('')}</nav>`; }
 
 /* ---------- Sit ---------- */
 let focusHidden = false;
@@ -4765,7 +4795,7 @@ R.practice = function () {
   const v = practiceViews(); if (!v.find(x => x[0] === view.practice)) view.practice = (v[0] || ['sit'])[0];
   const body = { sit: sitHtml, pray: prayHtml, listen: listenHtml, write: writeHtml }[view.practice]();
   if (view.practice === 'sit' && S.meditationTimer.startedAt && !focusHidden) return body;
-  return `<div class="stack"><h1>Practice</h1>${practiceNav()}${practiceCaption(view.practice)}${body}</div>`;
+  return `<div class="stack"><h1>${HEART_VIEWS.includes(view.practice) ? 'Heart' : 'Mind'}</h1>${practiceNav()}${practiceCaption(view.practice)}${body}</div>`;
 };
 R.practiceAfter = function (main) {
   refreshReader();
@@ -4801,7 +4831,7 @@ function youHome() {
   const hasData = Object.keys(S.days).length > 3 || S.weights.length > 1;
   const nudge = hasData && (age == null || age >= 30) ? `<div class="card between" style="gap:10px"><span class="small">${age == null ? 'No backup yet.' : 'Last backup ' + (age < 60 ? Math.round(age / 7) + ' weeks' : Math.round(age / 30) + ' months') + ' ago.'} Everything lives only on this phone.</span><button class="btn" data-a="backup-plain" style="white-space:nowrap">Back up</button></div>` : '';
   const rows = [
-    mods().body && ['body', 'Body', (lw ? 'Waist ' + waistShow(lw.cm) + ' · weight, photos, sleep, blood pressure' : 'Weight, waist, photos, sleep, blood pressure')],
+    mods().body && ['body', 'Measurements', (lw ? 'Waist ' + waistShow(lw.cm) + ' · weight, photos, sleep, blood pressure' : 'Weight, waist, photos, sleep, blood pressure')],
     ['mirror', 'Ask the mirror', 'A question about your own logs, answered with facts'],
     ['goals', 'Goals and your day', (tgt('kcalTarget') ? big(p.kcalTarget) + ' calories' : 'No calorie target yet') + (p.wake ? ' · wake ' + p.wake : '') + (p.bed ? ' · bed ' + p.bed : '')],
     ['whole', 'Whole picture', wholeRowSummary()],
@@ -4955,7 +4985,7 @@ function bodyHtml() {
   const lw = wa[wa.length - 1], inU = p.waistUnit !== 'cm', goal = p.waistGoalCm;
   const toGo = quiet() ? null : lw && goal ? n1((lw.cm - goal) / (inU ? CM_IN : 1)) : null;
   const photos = [...S.photos].sort((a, b) => a.date < b.date ? 1 : -1);
-  return `<div class="stack">${backBar('You', 'you-home')}<h1>Body</h1>
+  return `<div class="stack">${backBar('You', 'you-home')}<h1>Measurements</h1>
   <button class="navrow" data-a="checkin"><span>Weekly check-in<small>Weight, waist and a photo, in one go</small></span></button>
   <section class="card stack"><h2>Waist</h2><p class="muted small">At the belly button, relaxed, first thing in the morning. It shows the stomach changing even when the scale stands still.</p>
   <div class="facts"><div class="fact"><span>Latest</span><strong>${lw ? waistShow(lw.cm) + ' · ' + fmtDate(lw.date) : '-'}</strong></div>${goal && !quiet() ? `<div class="fact"><span>Goal</span><strong>${waistShow(goal)}${toGo != null ? (toGo > 0 ? ' · ' + toGo + (inU ? ' in' : ' cm') + ' to go' : ' · reached') : ''}</strong></div>` : ''}${p.heightCm && lw ? `<div class="fact"><span>Waist to height</span><strong>${(lw.cm / p.heightCm).toFixed(2)} (under 0.5 is healthy)</strong></div>` : ''}</div>
@@ -5049,7 +5079,7 @@ function bpHtml() {
   const bp = [...S.bloodPressures].sort((a, b) => new Date(b.at) - new Date(a.at)), now = Date.now();
   const w = bpMean(bp.filter(x => now - new Date(x.at) <= 7 * 864e5)), m = bpMean(bp.filter(x => now - new Date(x.at) <= 30 * 864e5));
   const ln = new Date(), stamp = new Date(ln.getTime() - ln.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  return `<div class="stack">${backBar('Body', 'you-up')}<h1>Blood pressure</h1>
+  return `<div class="stack">${backBar('Measurements', 'you-up')}<h1>Blood pressure</h1>
   <p class="muted small">For a 7-day diary: morning (6 am–noon) and evening (6 pm–midnight), two readings a couple of minutes apart. Sit calmly, back supported, feet flat, arm resting on a table. <a href="https://www.bhf.org.uk/-/media/files/information-and-support/publications/living-with-a-heart-condition/bhf_bp_diary_1224.pdf" target="_blank" rel="noopener">BHF guidance</a></p>
   <section class="card stack"><div class="grid2"><div><label class="lab" for="bp-d">Date</label>${dateField('bp-d', todayKey(), `max="${todayKey()}"`)}</div><div><label class="lab" for="bp-t">Time</label><input class="input" type="time" id="bp-t" value="${stamp.slice(11, 16)}"></div></div>
   <div class="chips">${['Morning', 'Evening'].map(x => `<button class="chip" data-a="bp-period" data-p="${x}" aria-pressed="${bpPeriod === x}">${x}</button>`).join('')}</div>
@@ -5098,7 +5128,7 @@ function rhythmHtml() {
 on('silent-day', b => { S.profile.silentWeekday = +b.dataset.d; save(); render(); });
 function sectionsHtml() {
   const m = mods();
-  return `<div class="stack">${backBar('Settings', 'you-up')}<h1>What to show</h1><p class="muted small">Hide what you don't use. Nothing is deleted.</p><div class="stack" style="gap:8px">${[['food', 'Food', 'Meals, water and the week'], ['train', 'Training', 'Workouts and walks'], ['body', 'Body', 'Weight, waist, photos, blood pressure'], ['mind', 'Meditation and journal', 'Sit and Write'], ['spiritual', 'Prayers and talks', 'Pray, Listen']].map(x => `<button class="choice" data-a="mod" data-m="${x[0]}" aria-pressed="${!!m[x[0]]}"><span><strong>${x[1]}</strong><small>${x[2]}</small></span><span class="tiny">${m[x[0]] ? 'Shown' : 'Hidden'}</span></button>`).join('')}</div></div>`;
+  return `<div class="stack">${backBar('Settings', 'you-up')}<h1>What to show</h1><p class="muted small">Hide what you don't use. Nothing is deleted.</p><div class="stack" style="gap:8px">${[['food', 'Food', 'Meals, water and the week'], ['train', 'Training', 'Workouts and walks'], ['body', 'Measurements', 'Weight, waist, photos, blood pressure'], ['mind', 'Meditation and journal', 'Sit and Write'], ['spiritual', 'Prayers and talks', 'Pray, Listen']].map(x => `<button class="choice" data-a="mod" data-m="${x[0]}" aria-pressed="${!!m[x[0]]}"><span><strong>${x[1]}</strong><small>${x[2]}</small></span><span class="tiny">${m[x[0]] ? 'Shown' : 'Hidden'}</span></button>`).join('')}</div></div>`;
 }
 on('mod', b => { const m = S.profile.modules; m[b.dataset.m] = !m[b.dataset.m]; save(); render(); });
 function geminiHtml() {
@@ -5286,7 +5316,7 @@ function aboutHtml() {
   <section class="card stack" style="gap:8px"><h2>Why a mirror</h2><p class="small">In Kashmir Shaivism, <i>prakāśa</i> is light: the plain awareness in which everything shows itself. <i>Vimarśa</i> is that light knowing itself, the way a mirror shows a face without adding to it.</p><p class="small">Prakash tries to do only the second part. It shows your day back to you, numbers included: what you ate, how you moved, when you sat. The numbers are there to be seen, not to grade you. The seeing is yours.</p><p class="small">What looks through all of this, the seeing itself, Kashmir Shaivism calls Shiva. Prakash doesn’t show that. It only leaves room for it.</p></section>
   <section class="card stack" style="gap:8px"><p class="small">Eat, move, sit, pray, listen, write. Six ways of looking at the same day. None of it is a course and none of it needs finishing.</p></section>
   <details class="fold card" style="padding:0 16px"><summary>What’s new</summary><ul class="small" style="padding-left:20px;margin:0 0 14px;display:flex;flex-direction:column;gap:6px">
-  <li>1.15.0: after 14 days with records, a page called Your last two weeks lays the record side by side, with the days behind each number. If you chose goals in Whole picture it also offers a few options some people try, which you can swipe away for good. Each area has a list of things worth discussing with a professional, and you can make a summary for a doctor or pharmacist, or a plain record of the two weeks, on this phone. The words it uses are all in one readable list (How these are worked out). Nothing is sent anywhere and nothing you saved has changed.</li>
+  <li>1.15.0: the bottom bar now reads Today, Body, Mind, Heart and You. Body holds food and training (switch between Eat and Move at the top), Mind holds sitting and your journal, Heart holds prayers and talks. Every screen is where it was inside its group; the old Body page in You is now called Measurements. Also: after 14 days with records, a page called Your last two weeks lays the record side by side, with the days behind each number. If you chose goals in Whole picture it also offers a few options some people try, which you can swipe away for good. Each area has a list of things worth discussing with a professional, and you can make a summary for a doctor or pharmacist, or a plain record of the two weeks, on this phone. The words it uses are all in one readable list (How these are worked out). Nothing is sent anywhere and nothing you saved has changed.</li>
   <li>1.14.0: Prakash now looks at the whole person: body, mind and heart. A quick stress check-in, two optional taps on waking for how rested you feel, and how a meal felt, asked after you save it. Optional gut and menopause records, off until you turn them on in You > Whole picture. The numbers behind each food (protein, carbs, fat, fibre), and a folded Today card that shows the last seven days side by side. The Stop has plainer words. Everything is stored on this phone and included in your backup, and nothing you saved before has changed.</li>
   <li>1.13.3: Today puts whatever is asking for you now above the rings and folds the Energy card to one line. The Stop explains itself for your first three signals, Practice says what each part is for, and You is grouped. Your saved data is unchanged.</li>
   <li>1.13.2: Listen wording made accurate, and a new install no longer shows a ‘where you left off’ card. Your saved data is unchanged.</li>
@@ -5381,7 +5411,7 @@ function finishSetup() { const p = S.profile; if (!p.startedOn) p.startedOn = to
 const TOUR = [
   { t: 'Three rings', b: 'Eat, Move and Still: body, mind and heart. Under them, tap water to add a glass.', svg: '<svg width="120" height="120" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" fill="none" style="stroke:var(--ring-eat)" stroke-width="16" stroke-dasharray="380 553" transform="rotate(-90 100 100)" stroke-linecap="round"/><circle cx="100" cy="100" r="68" fill="none" style="stroke:var(--ring-move)" stroke-width="16" stroke-dasharray="250 427" transform="rotate(-90 100 100)" stroke-linecap="round"/><circle cx="100" cy="100" r="48" fill="none" style="stroke:var(--ring-still)" stroke-width="16" stroke-dasharray="150 302" transform="rotate(-90 100 100)" stroke-linecap="round"/></svg>' },
   { t: 'Logging food', b: 'Tap + Add on a meal. Anything you’ve had before is one tap on its +. For your own cooking, make it once in My dishes.', svg: '<div class="round" style="width:72px;height:72px;border-radius:36px;font-size:40px">+</div>' },
-  { t: 'The lamp and your practice', b: 'Light the lamp each morning. Practice holds meditation, prayers, talks and your journal. Numbers as a mirror, not a judge.', svg: '<span class="diya" aria-pressed="true" style="padding:0">' + '__DIYA__' + '</span>' }
+  { t: 'The lamp and your practice', b: 'Light the lamp each morning. Body holds food and training, Mind holds sitting and your journal, Heart holds prayers and talks. Numbers as a mirror, not a judge.', svg: '<span class="diya" aria-pressed="true" style="padding:0">' + '__DIYA__' + '</span>' }
 ];
 let tourStep = 0;
 function showTour(i) {
