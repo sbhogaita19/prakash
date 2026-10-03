@@ -2879,7 +2879,7 @@ function foodWeekHtml() {
   <div class="card stack"><div><label class="lab" for="ev-n">What</label><input class="input" id="ev-n" placeholder="e.g. Diwali party"></div><div class="grid2"><div><label class="lab" for="ev-d">Date</label>${dateField('ev-d', '', `min="${t}"`)}</div><div><label class="lab" for="ev-x">Extra calories</label><input class="input" id="ev-x" inputmode="numeric" placeholder="800"></div></div><button class="btn" data-a="ev-add">Add to Coming up</button></div>
   </div>`;
 }
-R.food = () => view.food === 'week' ? foodWeekHtml() : view.food === 'review' ? reviewHtml() : view.food === 'month' ? monthPageHtml() : foodDayHtml();
+R.food = () => view.food === 'week' ? foodWeekHtml() : view.food === 'review' ? weeklyReviewHtml() : view.food === 'month' ? monthPageHtml() : foodDayHtml();
 
 /* ---------- recipe builder: My dishes from ingredients ---------- */
 function recTotals(rec) { const t = { kcal: 0, protein: 0, fat: 0, carbs: 0, fibre: 0 }; rec.ings.forEach(i => { const x = i.grams / 100; t.kcal += i.k * x; t.protein += i.p * x; t.fat += (i.f || 0) * x; t.carbs += (i.c || 0) * x; t.fibre += (i.b || 0) * x; }); const n = Math.max(1, rec.portions); return { kcal: n0(t.kcal / n), protein: n1(t.protein / n), fat: n1(t.fat / n), carbs: n1(t.carbs / n), fibre: n1(t.fibre / n), all: n0(t.kcal) }; }
@@ -3312,7 +3312,7 @@ function weekMirrorHtml(keys, q) {
   if (mods().food) rows.push(row('Water', wa == null ? 'nothing logged' : 'avg ' + n1(wa) + ' glasses', wa == null ? '' : 'over ' + wd.length + ' day' + (wd.length === 1 ? '' : 's') + (waT ? ' · target ' + waT + ' (' + pct(wa, waT) + ')' : '')));
   return `<section class="card stack" style="gap:4px" aria-label="The week in one view"><h2>The week in one view</h2><div class="facts">${rows.join('')}</div><p class="tiny" style="margin-top:6px">${n === 7 ? 'Monday to Sunday' : 'The ' + n + (n === 1 ? ' day' : ' days') + ' so far'}. Only what was logged; the rest of the look-back goes into each in detail.</p></section>`;
 }
-function reviewHtml() {
+function weeklyReviewHtml() {
   const k = reviewWeek || todayKey(), f = weekFacts(k), q = !showK(), notes = weekNotes(), wk = mondayOf(k), prevNote = notes[addDays(wk, -7)], note = notes[wk];
   const row = (l, v) => `<div class="fact"><span>${l}</span><strong>${v}</strong></div>`, day = dk => WD[dateOf(dk).getDay()];
   const firstSunday = dateOf(k).getDay() === 0 && dateOf(k).getDate() <= 7;
@@ -3794,7 +3794,7 @@ R.train = function () {
   if (v === 'plan') return planHtml();
   if (v === 'setup') return setupPlanHtml();
   if (v === 'ask') return askHtml();
-  if (v === 'review' && TR().draft) return reviewHtml();
+  if (v === 'review' && TR().draft) return trainingDraftReviewHtml();
   if (v === 'fromdays') return fromDaysHtml();
   if (v === 'lighter' && TR().active) return lighterHtml();
   if (v === 'after' && after) return afterHtml();
@@ -3922,7 +3922,7 @@ function sessionCard(s, edit) {
   <ul class="list" style="margin:0">${s.ex.map(rx => { const c = catOf(rx.cat) || { name: rx.cat }; return `<li class="li" style="min-height:0;padding:8px 0;flex-wrap:wrap"><div class="t"><strong style="font-weight:500">${esc(c.name)}${rx.optional ? ' <span class="tiny" style="font-weight:400">· optional</span>' : ''}</strong><span>${esc(rxText(rx))}${rx.rest ? ' · ' + esc(restWord(rx.rest)) : ''}${rx.kind === 'reps' ? ' · ' + esc(effortText(rx).toLowerCase().replace(/\.$/, '')) : ''}${rx.note ? ' · ' + esc(rx.note) : ''}</span></div>${edit ? `<div class="bd-nums" style="width:100%"><div><label class="lab" for="ed-s-${s.id}-${rx.id}">Sets</label><input class="input" id="ed-s-${s.id}-${rx.id}" inputmode="numeric" maxlength="1" data-ed="sets:${s.id}:${rx.id}" value="${rx.sets}" ${rx.kind === 'min' ? 'disabled' : ''}></div><div><label class="lab" for="ed-r-${s.id}-${rx.id}">${esc(REPS_WORD[c.unit] || 'Reps')}</label><input class="input" id="ed-r-${s.id}-${rx.id}" autocomplete="off" data-ed="range:${s.id}:${rx.id}" value="${rxRange(rx)}"></div><button class="link" data-a="ed-del" data-s="${esc(s.id)}" data-x="${esc(rx.id)}" aria-label="Remove ${esc(c.name)}">Remove</button></div>` : ''}</li>`; }).join('')}</ul></section>`;
 }
 function planToRaw(p) { return { goal: p.goal, reason: p.reason, block_weeks: p.weeks, progression: 'double_progression', sessions: p.sessions.map(s => ({ name: s.name, kind: s.kind, exercises: s.ex.map(rx => { const o = { id: rx.cat, sets: rx.sets, rest_seconds: rx.rest || undefined, reps_in_reserve: rx.rir == null ? undefined : rx.rir, optional: rx.optional, note: rx.note }; o[{ reps: 'reps', sec: 'seconds', min: 'minutes', m: 'metres' }[rx.kind]] = [rx.lo, rx.hi]; return o; }) })) }; }
-function reviewHtml() {
+function trainingDraftReviewHtml() {
   const T0 = TR(), d = editPlan || T0.draft, edit = !!editPlan, note = cleanText((d.setup || T0.setup || {}).notes, 500);
   const by = d.source === 'ai' ? 'Drafted by ' + esc(d.provider) + ' (' + esc(d.model) + ') on ' + fmtD(d.createdAt) : 'Put together from your own days on ' + fmtD(d.createdAt);
   const diff = planDiff(T0.active, d), strength = d.sessions.filter(s => !s.optional), rec = d.sessions.filter(s => s.optional);
@@ -4722,7 +4722,7 @@ function writeHtml() {
     <div class="card stack" style="gap:8px"><button class="btn" data-a="j-rec">Record a voice note</button><span class="tiny" id="j-vs"></span></div>
     <button class="btn primary big" data-a="j-save">Save</button>`;
   }
-  if (journalMode === 'entries') return `${backBar('Journal', 'j-home')}<h2>Entries</h2>${w.entries.length ? w.entries.map(e => `<article class="card stack" style="gap:6px">${validDate(e.created) ? `<span class="tiny">${fmtD(e.created) + ', ' + fmtTime(e.created)}${e.practice || e.kind ? ' · ' + esc(e.practice || e.kind) : ''}${e.from === 'witnessJournal' ? ' · from Witness Journal' : ''}</span>` : e.practice || e.kind || e.from === 'witnessJournal' ? `<span class="tiny">${esc([e.practice || e.kind, e.from === 'witnessJournal' ? 'from Witness Journal' : ''].filter(Boolean).join(' · '))}</span>` : ''}${e.direct ? `<p style="white-space:pre-wrap">${esc(e.direct)}</p>` : ''}${e.story ? `<p class="muted small" style="white-space:pre-wrap">${esc(e.story)}</p>` : ''}${e.wonder ? `<p class="small" style="white-space:pre-wrap"><span class="tiny">What surprised you · </span>${esc(e.wonder)}</p>` : ''}${(e.tags || []).length ? `<p class="tiny">${e.tags.map(esc).join(' · ')}</p>` : ''}<div class="btns">${e.hasVoice ? `<button class="btn" data-a="j-play" data-id="${e.id}">Play voice note</button>` : ''}<button class="btn" data-a="j-edit" data-id="${e.id}">Edit</button><button class="btn danger" data-a="j-del" data-id="${e.id}">Delete</button></div></article>`).join('') : '<p class="tiny">Nothing written yet.</p>'}`;
+  if (journalMode === 'entries') return `${backBar('Journal', 'j-home')}<h2>Entries</h2>${w.entries.length ? w.entries.map(e => `<article class="card stack" style="gap:6px">${validDate(e.created) ? `<span class="tiny">${fmtD(e.created) + ', ' + fmtTime(e.created)}${e.practice || e.kind ? ' · ' + esc(e.practice || e.kind) : ''}${e.from === 'witnessJournal' ? ' · from Witness Journal' : ''}</span>` : e.practice || e.kind || e.from === 'witnessJournal' ? `<span class="tiny">${esc([e.practice || e.kind, e.from === 'witnessJournal' ? 'from Witness Journal' : ''].filter(Boolean).join(' · '))}</span>` : ''}${e.direct ? `<p style="white-space:pre-wrap">${esc(e.direct)}</p>` : ''}${e.story ? `<p class="muted small" style="white-space:pre-wrap">${esc(e.story)}</p>` : ''}${e.nextStep ? `<p class="muted small" style="white-space:pre-wrap"><span class="tiny">Resting there · </span>${esc(e.nextStep)}</p>` : ''}${e.wonder ? `<p class="small" style="white-space:pre-wrap"><span class="tiny">What surprised you · </span>${esc(e.wonder)}</p>` : ''}${(e.tags || []).length ? `<p class="tiny">${e.tags.map(esc).join(' · ')}</p>` : ''}<div class="btns">${e.hasVoice ? `<button class="btn" data-a="j-play" data-id="${e.id}">Play voice note</button>` : ''}<button class="btn" data-a="j-edit" data-id="${e.id}">Edit</button><button class="btn danger" data-a="j-del" data-id="${e.id}">Delete</button></div></article>`).join('') : '<p class="tiny">Nothing written yet.</p>'}`;
   if (journalMode === 'threads') return `${backBar('Journal', 'j-home')}<h2>Threads</h2><p class="muted small">Questions to return to, without forcing an answer.</p><div>${WITNESS_TAGS.map(t => `<button class="navrow" data-a="j-thread" data-t="${esc(t)}"><span>${esc(t)}</span></button>`).join('')}</div>`;
   return `<section class="card stack"><h2>What is true in experience now?</h2><p class="muted small">A quiet place for direct seeing.</p><button class="btn primary big" data-a="j-mode" data-m="write">Write</button></section>
   <div><button class="navrow" data-a="j-mode" data-m="entries"><span>Entries<small>Read back what you’ve written</small></span></button><button class="navrow" data-a="j-mode" data-m="threads"><span>Threads<small>Questions to return to</small></span></button></div>
@@ -5218,7 +5218,7 @@ function staplesHtml() {
 }
 function stapleFormHtml() {
   const e = stEdit, c = e.c, piece = c.per === 'portion';
-  return `<div class="stack">${backBar('Staples table', 'st-cancel')}<h1>${e.key ? esc(c.name) : 'Add a food'}</h1>
+  return `<div class="stack">${backBar('Staples table', 'stp-cancel')}<h1>${e.key ? esc(c.name) : 'Add a food'}</h1>
   <section class="card stack" style="gap:12px">
   <div><label class="lab" for="st-n">Name</label><input class="input" id="st-n" value="${esc(c.name || '')}" placeholder="e.g. Methi thepla"></div>
   <div><span class="lab">The numbers are for</span><div class="seg"><button data-a="st-per" data-p="100g" aria-selected="${!piece}">100 g</button><button data-a="st-per" data-p="portion" aria-selected="${piece}">One piece</button></div></div>
@@ -5232,7 +5232,7 @@ function stRead() { const e = stEdit, v = id => ($('#' + id) || {}).value; if (!
 on('st-new', () => { stEdit = { key: '', own: true, c: { per: '100g', name: stFind.trim() } }; render(); });
 on('st-edit', b => { const r = stapleRows().find(x => x.key === b.dataset.key); if (!r) return; stEdit = { key: r.key, own: !!r.own, edited: !!r.edited, base: r.base, c: { ...r.c } }; render(); });
 on('st-per', b => { stRead(); stEdit.c.per = b.dataset.p; render(); });
-on('st-cancel', () => { stEdit = null; render(); });
+on('stp-cancel', () => { stEdit = null; render(); });
 on('st-save', () => {
   stRead(); const e = stEdit, c = e.c; if (!c.name) { toast('Give the food a name.'); return; } if (!(c.k >= 0) || c.k == null) { toast('Add the calories.'); return; }
   const x = { id: c.id || uid(), name: c.name.charAt(0).toUpperCase() + c.name.slice(1), per: c.per, k: c.k, p: c.p || 0, f: 0, c: 0, b: 0 };
