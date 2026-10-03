@@ -127,3 +127,8 @@ test('an empty remote answer is never read as a wipe', async () => {
   const B = await device(cloud, 'B'); B.rec.set('weight:w1', A.rec.get('weight:w1')); await B.eng.start(); await wait(20);
   cloud.docs.records.clear(); await B.eng.scan(); assert.ok(B.rec.has('weight:w1'));
 });
+
+test('changes made while sync was not running are sent when it starts', async () => {
+  const cloud = makeCloud(), A = await device(cloud, 'A'); A.rec.set('weight:w1', { type: 'weight', obj: { kg: 70 } });
+  await A.eng.start(); await A.eng.flush(); assert.equal(cloud.docs.records.size, 1);
+});

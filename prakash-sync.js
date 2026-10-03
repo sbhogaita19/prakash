@@ -128,7 +128,7 @@ export function createEngine(cfg) {
     lost: () => st.lost.slice(),
     async start(opts) {
       opts = opts || {}; stopped = false; held = false; emit();
-      if (opts.adopt) await scan({ adopt: true });
+      await scan(opts.adopt ? { adopt: true } : {});   // anything changed while sync was not running is queued now
       unsubs.push(io.listen('records', st.since.records, d => onDocs('records', d), e => { const k = classify(e); if (k === 'network') { online = false; } else err = { kind: k }; emit(); }));
       if (enc.ready()) { journalListening = true; unsubs.push(io.listen('journal', st.since.journal, d => onDocs('journal', d), e => { const k = classify(e); if (k === 'network') { online = false; } else err = { kind: k }; emit(); })); }
       kick(0);
