@@ -25,3 +25,7 @@ The MIT licence texts ship inside each package (`node_modules/<package>/LICENSE`
 
 ## What the app reads
 Daily step totals from Android Health Connect (read permission for steps only), on the device. Nothing is sent anywhere.
+
+## @capacitor-firebase/authentication 8.5.2 (Apache-2.0)
+Native Google sign-in for the Android app (Android Credential Manager sheet). Used unmodified, Google provider only, `skipNativeAuth`: the plugin only returns a Google ID token; sign-in to Firebase is done by the Firebase web SDK. Source: https://github.com/capawesome-team/capacitor-firebase
+It brings Google Play services and Firebase Authentication libraries (Google, Apache-2.0). Sync itself is optional and off unless the account page is used.

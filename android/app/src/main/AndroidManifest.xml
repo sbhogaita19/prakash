@@ -56,6 +56,8 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
     <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
+    <!-- 1.17.0 Google sign-in: ACCESS_NETWORK_STATE is allowed (normal permission: only tells the app whether it is online). The old Play Services settings-read permission is not needed. -->
+    <uses-permission android:name="com.google.android.providers.gsf.permission.READ_GSERVICES" tools:node="remove" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
     <!-- Health Connect: READ steps only. @capgo/capacitor-health declares read+write for ~24 data types; every
          one except READ_STEPS is removed here (checked by scripts/check-manifest.mjs). -->

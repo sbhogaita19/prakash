@@ -1,18 +1,20 @@
 // Copies the shipped web assets into www/ for Capacitor. index.html at the repo root stays the
 // single source and is never edited for the native build. Native-only changes are applied to the
 // COPY in www/ (see patches below), so the Pages site is unaffected.
-import { rmSync, mkdirSync, copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { rmSync, mkdirSync, copyFileSync, readdirSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(root, 'www');
 const extra = ['prakash-native.js', 'prakash-health.js', 'privacypolicy.html'];
+const syncFiles = ['firebase-config.js', 'prakash-crypto.js', 'prakash-kdf-worker.js', 'prakash-sync.js', 'prakash-auth.js', 'prakash-account.js'];   // 1.17.0: account and sync, same files as the web app
+const vendorFiles = ['argon2.umd.min.js', 'bip39-english.js'];
 const files = ['index.html', 'manifest.webmanifest', 'prakash-om-favicon.png', 'prakash-om-192.png', 'prakash-om-512.png', 'prakash-favicon.png', 'prakash-icon-192.png', 'prakash-icon-512.png', 'icon.svg'];
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
-for (const f of files) {
+for (const f of files.concat(syncFiles)) {
   if (!existsSync(join(root, f))) { console.error('missing ' + f); process.exit(1); }
   copyFileSync(join(root, f), join(out, f));
 }
@@ -86,4 +88,6 @@ writeFileSync(join(out, 'index.html'), html);
 // sw.js is deliberately NOT copied: native updates are binary updates, and a cache-first worker
 // would trap old assets. index.html registers sw.js only when present/allowed (guard added in a later step).
 for (const f of extra) copyFileSync(join(root, 'native', f), join(out, f));
-console.log('www/ built: ' + (files.length + extra.length) + ' files');
+mkdirSync(join(out, 'vendor'), { recursive: true });
+for (const f of vendorFiles) copyFileSync(join(root, 'vendor', f), join(out, 'vendor', f));
+console.log('www/ built: ' + (files.length + syncFiles.length + vendorFiles.length + extra.length) + ' files');
