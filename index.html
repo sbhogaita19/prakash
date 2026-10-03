@@ -428,7 +428,7 @@ function defaults() {
       goals: [], areas: { stress: false, gut: false, meno: false }, menoTrack: null   // 1.14: what to look at, and the optional areas (all off until chosen)
     },
     days: {}, weights: [], waists: [], photos: [], workouts: [], meditations: [],
-    bloodPressures: [], events: [], foodFavourites: [], dishes: [], foundFoods: [], myStaples: [],
+    bloodPressures: [], moments: [], events: [], foodFavourites: [], dishes: [], foundFoods: [], myStaples: [],
     witness: { entries: [], readings: [] },
     talks: { heard: {}, themes: {}, notes: {} },
     remember: { on: true, from: '08:00', to: '22:00', schedule: null, waitNote: '' },
@@ -448,7 +448,7 @@ function migrate(s) {
   s.profile.modules = Object.assign({}, d.profile.modules, s.profile.modules || {});
   s.profile.areas = Object.assign({}, d.profile.areas, s.profile.areas || {}); if (!Array.isArray(s.profile.goals)) s.profile.goals = [];
   for (const k of Object.keys(d)) if (s[k] === undefined) s[k] = d[k];
-  ['weights', 'waists', 'photos', 'workouts', 'meditations', 'bloodPressures', 'events', 'foodFavourites', 'dishes', 'foundFoods', 'myStaples'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
+  ['weights', 'waists', 'photos', 'workouts', 'meditations', 'bloodPressures', 'events', 'foodFavourites', 'dishes', 'foundFoods', 'myStaples', 'moments'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });
   // foods found online by the old packet search (and its barcodes) move into your found foods, so they keep working offline
   if (!s.foundMoved) { try { const oc = JSON.parse(localStorage.getItem('prakash-off-cache-en') || '{}') || {}, seen = new Set(s.foundFoods.map(x => (x.name + '|' + (x.brand || '')).toLowerCase())); Object.keys(oc).sort((a, b) => oc[b].at - oc[a].at).forEach(q => ((oc[q] || {}).c || []).forEach(c => { if (!c || !c.name || !(+c.k > 0)) return; const key = (c.name + '|' + (c.brand || '')).toLowerCase(); if (seen.has(key)) return; seen.add(key); const x = Object.assign({}, c, { at: oc[q].at || 0 }); if (q.charAt(0) === '#') x.code = q.slice(1); s.foundFoods.push(x); })); s.foundFoods = s.foundFoods.slice(0, 300); } catch (e) {} s.foundMoved = 1; }
   ['myDays', 'yoga'].forEach(k => { if (!Array.isArray(s[k])) s[k] = []; });   // 1.10: your own days, yoga videos
@@ -609,11 +609,12 @@ function navTarget(n) {
   if (n === 'heart') { view.practice = m.spiritual ? 'pray' : 'sit'; return 'practice'; }
   return n;
 }
+const BODY_RECORDS = `<p class="tiny" style="margin:2px 2px 6px">Records: <button class="link" data-a="you" data-v="body" style="padding:0 4px;min-height:32px">Weight, waist, sleep</button> · <button class="link" data-a="you" data-v="bp" style="padding:0 4px;min-height:32px">Blood pressure</button></p>`;
 function bodySwitchIn(html) {
-  const m = mods(); if (!(m.food && m.train)) return html;
+  const m = mods(), both = m.food && m.train;
   const on = (tab === 'food' && view.food === 'day') ? 'food' : (tab === 'train' && view.train === 'home' && !(draft && !woAway)) ? 'train' : null; if (!on) return html;
-  const sw = `<h1>Body</h1><nav class="seg" aria-label="Body">${[['food', 'Eat'], ['train', 'Move']].map(x => `<button data-a="body-sw" data-v="${x[0]}" aria-current="${on === x[0]}" style="font-size:16px">${x[1]}</button>`).join('')}</nav>`;
-  return html.replace(on === 'food' ? '<h1>Food</h1>' : '<h1>Train</h1>', sw);
+  const sw = `<h1>Body</h1>${both ? `<nav class="seg" aria-label="Body">${[['food', 'Eat'], ['train', 'Move']].map(x => `<button data-a="body-sw" data-v="${x[0]}" aria-current="${on === x[0]}" style="font-size:16px">${x[1]}</button>`).join('')}</nav>` : ''}`;
+  return html.replace(on === 'food' ? '<h1>Food</h1>' : '<h1>Train</h1>', sw + BODY_RECORDS);
 }
 on('body-sw', b => { tabHome(b.dataset.v); go(b.dataset.v); });
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (!b) return; const t = b.dataset.tab, tg = navTarget(t); const keep = view.practice; tabHome(tg); if (tg === 'practice') view.practice = keep; go(tg); });
@@ -1677,6 +1678,19 @@ function wholeFacts(days, D) {
   row('Mindfulness', (sits.length || moments || journal) ? (mins ? mins + ' min sitting' : 'no sits') : 'not yet', [sits.length ? wPlural(sits.length, 'sit') : '', moments ? wPlural(moments, 'pause or bell ring') : '', journal ? wPlural(journal, 'journal entry').replace('entrys', 'entries') : ''].filter(Boolean).join(' · '));
   if (areaOn('gut')) { const g = ks.map(k => gutRec(k)).filter(x => x && (x.chips.length || x.stool || x.text)), cnt = {}; g.forEach(x => x.chips.forEach(c => { cnt[c] = (cnt[c] || 0) + 1; })); row('Gut', g.length ? GUT_CHIPS.filter(c => cnt[c[0]]).map(c => c[1].toLowerCase() + ' ' + wPlural(cnt[c[0]], 'day')).join(' · ') || 'noted' : 'not yet', g.length ? wPlural(g.length, 'day') + ' noted' : ''); }
   if (areaOn('meno')) { const cnt = {}; let any = 0; ks.forEach(k => { const r = menoRec(k); const has = Object.keys(r).length; if (has) any++; Object.keys(r).forEach(s => { if (r[s] > 0) cnt[s] = (cnt[s] || 0) + 1; }); }); const bits = MENO_SYMPTOMS.filter(s => cnt[s[0]]).map(s => s[1].toLowerCase() + ' ' + wPlural(cnt[s[0]], 'day')); row('Symptoms', any ? (bits.join(' · ') || 'none noted') : 'not yet', any ? wPlural(any, 'day') + ' checked' : ''); }
+  { // 1.16.0: the rest of what is recorded
+    const fd = ks.map(k => { const d = peekDay(k); return d && realFoods(d).length ? Object.assign({ k }, totals(d)) : null; }).filter(x => x && x.kcal > 0);
+    if (fd.length) row('Food', 'calories average ' + big(wAvg(fd.map(x => x.kcal))), [wPlural(fd.length, 'day') + ' of ' + ks.length + ' with food', 'protein ' + n0(wAvg(fd.map(x => x.protein))) + ' g', 'carbs ' + n0(wAvg(fd.map(x => x.carbs))) + ' g', 'fat ' + n0(wAvg(fd.map(x => x.fat))) + ' g', 'fibre ' + n0(wAvg(fd.map(x => x.fibre))) + ' g'].join(' · '));
+    const wt = S.weights.filter(x => ks.includes(x.date) && +x.kg > 0).sort((a, b) => a.date < b.date ? -1 : 1);
+    if (wt.length) row('Weight', wShow(wt[wt.length - 1].kg), wPlural(wt.length, 'weigh-in') + (wt.length > 1 ? ' · first in this period ' + wShow(wt[0].kg) : ''));
+    const wa = S.waists.filter(x => ks.includes(x.date) && +x.cm > 0).sort((a, b) => a.date < b.date ? -1 : 1);
+    if (wa.length) row('Waist', waistShow(wa[wa.length - 1].cm), wPlural(wa.length, 'measurement') + (wa.length > 1 ? ' · first in this period ' + waistShow(wa[0].cm) : ''));
+    const bp = S.bloodPressures.filter(x => { try { return ks.includes(keyOf(new Date(x.at))); } catch (e) { return false; } });
+    if (bp.length) { const m = bpMean(bp); row('Blood pressure', 'average ' + m.sys + '/' + m.dia, wPlural(bp.length, 'reading') + ' · pulse average ' + m.pulse); }
+    const pr = ks.reduce((a, k) => a + (+((peekDay(k) || {}).prayers) || 0), 0), prDays = ks.filter(k => +((peekDay(k) || {}).prayers) > 0).length, tk = Object.values(S.talks.heard || {}).filter(dd => ks.includes(dd)).length;
+    if (pr || tk) row('Prayers and talks', [pr ? wPlural(pr, 'prayer') + ' on ' + wPlural(prDays, 'day') : '', tk ? wPlural(tk, 'talk') + ' heard' : ''].filter(Boolean).join(' · '), 'of ' + ks.length + ' days');
+    const mo = (S.moments || []).filter(m => ks.includes(m.date)); if (mo.length) row('Moments', wPlural(mo.length, 'moment'), 'on ' + wPlural(new Set(mo.map(m => m.date)).size, 'day'));
+  }
   return rows;
 }
 function wWordCount(n, w) { return wPlural(n, w); }
@@ -1921,6 +1935,7 @@ function fortHtml() {
   <p style="margin:2px 2px 0">${hits.length ? wPlural(hits.length, 'thing') + ' in these two weeks sit beside each other below.' : 'Nothing stands out beside anything else in these two weeks.'} Days with nothing recorded are simply left out.</p>
   <details class="card fold"><summary><h2 style="margin:0">The picture</h2></summary><div class="stack" style="padding-top:6px"><div class="facts">${rows.map(factRow).join('')}</div>${little.length ? `<p class="tiny" style="margin:4px 0 0">${esc(little.join(' '))}</p>` : ''}</div></details>
   <section class="card stack"><h2>What the record shows together</h2>${together}<p class="tiny" style="margin:0">Side by side only. Prakash cannot say whether one thing affects another.</p></section>
+  ${momentsPlaybackHtml(D.ks, 8)}
   <section class="card stack"><h2>Options some people try</h2>${optionsBlock}</section>
   <section class="card stack"><h2>Worth discussing with a professional</h2>${talkAreas || '<p class="small muted">Nothing from these two weeks.</p>'}<p class="tiny" style="margin:0">${SAFETY_LINE}</p></section>
   ${fortActionsHtml()}
@@ -1973,16 +1988,16 @@ function reportSections(kind) {
   const rows = wholeFacts(14, D), pick = names => rows.filter(r => names.includes(r[0])).map(r => line(r[0], r[1] + (r[2] ? ' (' + r[2] + ')' : '')));
   const dayLines = (list, f) => list.map(f).filter(Boolean);
   if (kind === 'doctor') {
-    secs.push(['Stress', pick(['Stress']).concat(dayLines(D.stress, x => fmtDay(x.k) + ': ' + stressEntries(x.k).map(e => e.n).join(', ') + ' (average ' + x.a + ')'))]);
-    secs.push(['Sleep', pick(['Sleep']).concat(dayLines(D.sleepN, x => fmtDay(x.k) + ': ' + [x.h != null ? x.h + ' h' : '', x.r != null ? 'rested ' + x.r + ' of 5' : '', x.chips.map(c => wLabel(REST_CHIPS, c).toLowerCase()).join(', ')].filter(Boolean).join(', '))), ]);
+    secs.push(['Stress', pick(['Stress']).concat(dayLines(D.stress, x => fmtDay(x.k) + ': ' + stressEntries(x.k).map(e => e.n + (e.note ? ' (' + e.note + ')' : '')).join(', ') + ' (average ' + x.a + ')'))]);
+    secs.push(['Sleep', pick(['Sleep']).concat(dayLines(D.sleepN, x => fmtDay(x.k) + ': ' + [x.h != null ? x.h + ' h' : '', x.r != null ? 'rested ' + x.r + ' of 5' : '', x.chips.map(c => wLabel(REST_CHIPS, c).toLowerCase()).join(', '), (((peekDay(x.k) || {}).sleepNote || {}).text) || ''].filter(Boolean).join(', '))), ]);
     if (areaOn('meno')) secs.push(['Symptoms', pick(['Symptoms']).concat(dayLines(D.meno, x => fmtDay(x.k) + ': ' + (Object.keys(x.r).filter(s => x.r[s] > 0).map(s => wLabel(MENO_SYMPTOMS, s).toLowerCase() + ' ' + MENO_LEVELS[x.r[s]].toLowerCase()).join(', ') || 'checked, none')))]);
-    if (areaOn('gut')) secs.push(['Gut', pick(['Gut']).concat(dayLines(D.gut, x => fmtDay(x.k) + ': ' + [x.chips.map(c => wLabel(GUT_CHIPS, c).toLowerCase()).join(', '), x.stool ? 'stool ' + wLabel(STOOL_CHIPS, x.stool).toLowerCase() : ''].filter(Boolean).join(', '))), ]);
+    if (areaOn('gut')) secs.push(['Gut', pick(['Gut']).concat(dayLines(D.gut, x => fmtDay(x.k) + ': ' + [x.chips.map(c => wLabel(GUT_CHIPS, c).toLowerCase()).join(', '), x.stool ? 'stool ' + wLabel(STOOL_CHIPS, x.stool).toLowerCase() : '', ((gutRec(x.k) || {}).text) || ''].filter(Boolean).join(', '))), ]);
     if (D.bp.length) secs.push(['Blood pressure', D.bp.slice().sort((a, b) => new Date(a.at) - new Date(b.at)).map(x => fmtDay(keyOf(new Date(x.at))) + ': ' + x.sys + '/' + x.dia + ', pulse ' + x.pulse)]);
     if (S.profile.medicines) secs.push(['Medicines (typed by me)', [S.profile.medicines]]);
     const talk = hits.filter(h => h.talk).map(h => AREA_NAMES[h.rule.area] + ': ' + h.talk); secs.push(['Topics the record raises', talk.length ? talk : ['Nothing stood out in these two weeks.']]);
   } else {
     secs.push(['The picture, last 14 days', rows.map(r => line(r[0], r[1] + (r[2] ? ' (' + r[2] + ')' : '')))]);
-    secs.push(['Day by day', D.ks.map(k => { const d = peekDay(k), parts = []; if (d) { const t = totals(d); if (realFoods(d).length) parts.push(wPlural(realFoods(d).length, 'food') + ', ' + big(t.kcal) + ' calories, ' + n0(t.protein) + ' g protein'); if (stepsOn(k) > 0) parts.push(big(stepsOn(k)) + ' steps'); if (+d.sleep > 0) parts.push('sleep ' + d.sleep + ' h'); if (d.rested >= 1) parts.push('rested ' + d.rested + ' of 5'); if (stressEntries(k).length) parts.push('stress ' + stressEntries(k).map(x => x.n).join(', ')); if (+d.walkMin > 0) parts.push('walking ' + d.walkMin + ' min'); } const g = gutRec(k); if (areaOn('gut') && g && (g.chips.length || g.stool)) parts.push('gut: ' + g.chips.map(c => wLabel(GUT_CHIPS, c).toLowerCase()).join(', ')); const mr = menoRec(k); if (areaOn('meno') && Object.keys(mr).length) parts.push('symptoms noted'); const sit = S.meditations.filter(m => m.date === k); if (sit.length) parts.push(sit.map(m => sitName(m) + ' ' + m.minutes + ' min').join(', ')); const wo = S.workouts.filter(w => w.date === k); if (wo.length) parts.push(wPlural(wo.length, 'workout')); return fmtDay(k) + ': ' + (parts.join(' · ') || 'nothing recorded'); })]);
+    secs.push(['Day by day', D.ks.reduce((acc, k) => { const d = peekDay(k), parts = []; if (d) { const t = totals(d); if (realFoods(d).length) parts.push(wPlural(realFoods(d).length, 'food') + ', ' + big(t.kcal) + ' calories, ' + n0(t.protein) + ' g protein, ' + n0(t.carbs) + ' g carbs, ' + n0(t.fat) + ' g fat, ' + n0(t.fibre) + ' g fibre'); if (stepsOn(k) > 0) parts.push(big(stepsOn(k)) + ' steps'); if (+d.sleep > 0) parts.push('sleep ' + d.sleep + ' h'); if (d.rested >= 1) parts.push('rested ' + d.rested + ' of 5'); if (stressEntries(k).length) parts.push('stress ' + stressEntries(k).map(x => x.n).join(', ')); if (+d.walkMin > 0) parts.push('walking ' + d.walkMin + ' min'); } const sit = S.meditations.filter(m => m.date === k); if (sit.length) parts.push(sit.map(m => sitName(m) + ' ' + m.minutes + ' min').join(', ')); const wo = S.workouts.filter(w => w.date === k); if (wo.length) parts.push(wPlural(wo.length, 'workout')); acc.push(fmtDay(k) + ': ' + (parts.join(' · ') || 'nothing recorded')); return acc.concat(recordDayLines(k)); }, [])]);
     secs.push(['What the record shows together', hits.length ? hits.map(h => h.fact) : ['Nothing stood out beside anything else.']]);
   }
   return secs;
@@ -1991,16 +2006,16 @@ function reportText(kind) {
   const D = fortData(), title = kind === 'doctor' ? 'Summary for a doctor or pharmacist' : 'My record, last two weeks';
   const out = ['PRAKASH · ' + title, fmtDay(D.ks[0]) + ' to ' + fmtDay(D.ks[D.ks.length - 1]), 'Written on this phone from my own record. Not a diagnosis.', ''];
   reportSections(kind).forEach(s => { out.push(s[0].toUpperCase()); s[1].forEach(l => out.push('  ' + l)); out.push(''); });
-  out.push(SAFETY_LINE); return out.join('\n');
+  out.push(RECORD_LEFT_OUT, '', SAFETY_LINE); return out.join('\n');
 }
 function reportHtml(kind) {
   const D = fortData(), title = kind === 'doctor' ? 'Summary for a doctor or pharmacist' : 'My record, last two weeks';
-  return `<h1 style="font-size:24px">${title}</h1><p>${fmtDay(D.ks[0])} to ${fmtDay(D.ks[D.ks.length - 1])}. Written on this phone from my own record. Not a diagnosis.</p>${reportSections(kind).map(s => `<h2 style="font-size:17px;margin:14px 0 4px">${esc(s[0])}</h2>${s[1].map(l => `<div>${esc(l)}</div>`).join('')}`).join('')}<p style="margin-top:14px">${SAFETY_LINE}</p>`;
+  return `<h1 style="font-size:24px">${title}</h1><p>${fmtDay(D.ks[0])} to ${fmtDay(D.ks[D.ks.length - 1])}. Written on this phone from my own record. Not a diagnosis.</p>${reportSections(kind).map(s => `<h2 style="font-size:17px;margin:14px 0 4px">${esc(s[0])}</h2>${s[1].map(l => `<div>${esc(l)}</div>`).join('')}`).join('')}<p style="margin-top:14px">${RECORD_LEFT_OUT}</p><p>${SAFETY_LINE}</p>`;
 }
 const isNativeApp = () => { try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch (e) { return false; } };
 function fortActionsHtml() {
   const meds = esc(S.profile.medicines || '');
-  return `<section class="card stack"><h2>To take with you</h2><p class="muted small">Made on this phone when you tap. Nothing is uploaded.</p>
+  return `<section class="card stack"><h2>To take with you</h2><p class="muted small">Made on this phone when you tap. Nothing is uploaded. ${RECORD_LEFT_OUT}</p>
   <div><label class="lab" for="fort-meds">Medicines I take (optional, for the doctor summary)</label><input class="input" id="fort-meds" maxlength="300" value="${meds}" placeholder="Typed by you. Names only."></div>
   <button class="btn primary" data-a="take-open">Take this with you</button></section>`;
 }
@@ -2012,6 +2027,85 @@ document.addEventListener('change', e => { const t = e.target; if (t && t.id ===
 on('rep-print', b => { closeSheet(); $('#bp-report').innerHTML = reportHtml(b.dataset.kind); window.print(); });
 on('rep-text', b => { closeSheet(); download('prakash-' + (b.dataset.kind === 'doctor' ? 'doctor-summary-' : 'record-') + todayKey() + '.txt', new Blob([reportText(b.dataset.kind)], { type: 'text/plain' })); });
 function fortRowSummary() { const n = recordDayCount(); return n >= FORT_MIN ? 'Facts side by side, options, and a summary to take with you' : 'Appears after ' + FORT_MIN + ' days with a record (' + n + ' so far)'; }
+
+/* ================= 1.16.0: moments, and a record that is whole =================
+   Moments: one tap in the moment (a photo, a line, a few warm tags). Photos stay on this phone, in the same place as meal
+   photos, and travel in the backup. No streaks, no counts shown as a score. */
+const MOM_WHO = [['alone', 'On my own'], ['family', 'Family'], ['partner', 'My partner'], ['children', 'Children'], ['friends', 'Friends'], ['colleagues', 'Colleagues']];
+const MOM_WHERE = [['home', 'Home'], ['outside', 'Outside'], ['work', 'Work'], ['travelling', 'Travelling'], ['new', 'Somewhere new'], ['quiet', 'A quiet place']];
+const MOM_FELT = [['warm', 'Warm'], ['joyful', 'Joyful'], ['calm', 'Calm'], ['grateful', 'Grateful'], ['moved', 'Moved'], ['playful', 'Playful']];
+let momDraft = null;   // the moment being added or changed: { id|null, date, text, who, where, felt, photo (data URL) | photoId }
+const momById = id => (S.moments || []).find(m => m.id === id) || null;
+function momTags(m) { return [].concat((m.who || []).map(c => wLabel(MOM_WHO, c)), (m.where || []).map(c => wLabel(MOM_WHERE, c)), (m.felt || []).map(c => wLabel(MOM_FELT, c))); }
+function momSheetBody() {
+  const m = momDraft, t = todayKey();
+  const group = (title, list, key) => `<div class="stack" style="gap:6px"><span class="tiny">${title}</span><div class="chips" role="group" aria-label="${title}">${list.map(c => wChip('mom-chip', `data-g="${key}" data-c="${c[0]}"`, c[1], (m[key] || []).includes(c[0]))).join('')}</div></div>`;
+  const img = m.photo ? `<img alt="Your photo" src="${m.photo}" style="width:100%;border-radius:14px;max-height:260px;object-fit:cover">` : m.photoId ? `<img alt="Your photo" data-mealphoto="${esc(m.photoId)}" style="width:100%;border-radius:14px;max-height:260px;object-fit:cover">` : '';
+  return `<div class="stack" id="mom-wrap">${img}
+  <div class="btns"><label class="btn filebtn">${m.photo || m.photoId ? 'Retake photo' : 'Take photo'}<input type="file" accept="image/*" capture="environment" id="mom-cam"></label><label class="btn filebtn">Choose photo<input type="file" accept="image/*" id="mom-pick"></label></div>
+  <div><label class="lab" for="mom-text">A line, if you like</label><input class="input" id="mom-text" maxlength="280" value="${esc(m.text || '')}"></div>
+  ${group('Who you were with', MOM_WHO, 'who')}${group('Where', MOM_WHERE, 'where')}${group('How it felt', MOM_FELT, 'felt')}
+  <div><label class="lab" for="mom-date">Day</label>${dateField('mom-date', m.date || t, 'max="' + t + '"')}</div>
+  <div class="btns"><button class="btn primary" data-a="mom-save">Keep it</button>${m.id ? '<button class="btn danger" data-a="mom-del">Delete</button>' : '<button class="btn" data-a="sheet-close">Not now</button>'}</div></div>`;
+}
+function momSwap() { const w = $('#mom-wrap'); if (w) { momRead(); w.outerHTML = momSheetBody(); fillMealPhotos($('.sheet') || document); } }
+function momRead() { if (!momDraft) return; const t = $('#mom-text'), d = $('#mom-date'); if (t) momDraft.text = t.value; if (d && d.value) momDraft.date = d.value; }
+function momOpen(m) { momDraft = m ? { id: m.id, date: m.date, text: m.text || '', who: (m.who || []).slice(), where: (m.where || []).slice(), felt: (m.felt || []).slice(), photoId: m.photoId || null, photo: null } : { id: null, date: todayKey(), text: '', who: [], where: [], felt: [], photoId: null, photo: null }; openSheet(momSheetBody(), { title: 'What just happened?' }); fillMealPhotos($('.sheet') || document); }
+on('mom-new', () => momOpen(null));
+on('mom-edit', b => { const m = momById(b.dataset.id); if (m) momOpen(m); });
+on('mom-chip', b => { momRead(); const l = momDraft[b.dataset.g], c = b.dataset.c, i = l.indexOf(c); if (i < 0) l.push(c); else l.splice(i, 1); momSwap(); });
+document.addEventListener('change', async e => {
+  const t = e.target; if (!t || (t.id !== 'mom-cam' && t.id !== 'mom-pick') || !t.files || !t.files[0] || !momDraft) return;
+  try { momRead(); momDraft.photo = await downscale(t.files[0], 1400, 0.82); momSwap(); } catch (x) { toast('That photo couldn’t be read.'); }
+});
+on('mom-save', async () => {
+  momRead(); const m = momDraft; if (!m) return;
+  if (!(m.text || '').trim() && !m.photo && !m.photoId && !m.who.length && !m.where.length && !m.felt.length) { toast('A photo, a line or a tag, then keep it.'); return; }
+  if (!Array.isArray(S.moments)) S.moments = [];
+  const old = m.id ? momById(m.id) : null, id = m.id || uid(), t = todayKey(), date = m.date || t;
+  let photoId = m.photoId || null;
+  if (m.photo) { try { const nid = 'mom-' + uid(); await pput(nid, { blob: b64blob(m.photo.split(',')[1], 'image/jpeg'), mime: 'image/jpeg' }); if (photoId) pdel(photoId).catch(() => {}); photoId = nid; } catch (x) { toast('The photo couldn’t be kept. The line was.'); } }
+  const ts = old && old.date === date ? old.ts : (date === t ? new Date().toISOString() : new Date(date + 'T12:00:00').toISOString());
+  const rec = { id, ts, date, text: (m.text || '').trim(), who: m.who, where: m.where, felt: m.felt }; if (photoId) rec.photoId = photoId;
+  S.moments = S.moments.filter(x => x.id !== id); S.moments.push(rec); S.moments.sort((a, b) => a.ts < b.ts ? 1 : -1);
+  momDraft = null; save(); closeSheet(); render(); toast('Kept.');
+});
+on('mom-del', () => {
+  const m = momDraft && momById(momDraft.id); if (!m) return; closeSheet(true);
+  confirmSheet('Delete this moment?', 'It will be gone from this phone.', 'Delete', () => { const ix = S.moments.findIndex(x => x.id === m.id), gone = S.moments.splice(ix, 1)[0]; save(); render(); undoBar('Moment deleted.', () => { S.moments.splice(ix, 0, gone); save(); render(); }); setTimeout(() => { if (gone.photoId && !S.moments.some(x => x.id === gone.id)) pdel(gone.photoId).catch(() => {}); }, 15000); }, true);
+});
+function momCardHtml(m, small) {
+  const tags = momTags(m), when = fmtD(m.date) + (m.ts && m.date === keyOf(new Date(m.ts)) ? ', ' + fmtTime(m.ts) : '');
+  return `<div class="li" style="align-items:flex-start;gap:10px;min-height:0;padding:10px 0">${m.photoId ? `<img alt="" data-mealphoto="${esc(m.photoId)}" style="width:${small ? 52 : 72}px;height:${small ? 52 : 72}px;border-radius:10px;object-fit:cover;flex:none">` : ''}<div class="t" style="flex:1"><span class="tiny">${esc(when)}</span>${m.text ? `<span style="white-space:pre-wrap">${esc(m.text)}</span>` : ''}${tags.length ? `<span class="tiny">${esc(tags.join(' · '))}</span>` : ''}</div>${small ? '' : `<button class="link" data-a="mom-edit" data-id="${m.id}">Edit</button>`}</div>`;
+}
+/* moments, shown small and quiet beside the facts */
+function momentsPlaybackHtml(keys, limit) {
+  const l = (S.moments || []).filter(m => keys.includes(m.date)).slice(0, limit || 6); if (!l.length) return '';
+  return `<section class="card stack" style="gap:2px"><h2>Moments</h2>${l.map(m => momCardHtml(m, true)).join('')}</section>`;
+}
+function momentsPageHtml() {
+  const l = S.moments || [];
+  return `${backBar('Journal', 'j-home')}<h2>Moments</h2><p class="muted small">What just happened, kept in a line, a photo or a few tags.</p><button class="btn primary big" data-a="mom-new">What just happened?</button>${l.length ? `<section class="card stack" style="gap:0">${l.map(m => momCardHtml(m, false)).join('')}</section>` : '<p class="tiny">Nothing yet.</p>'}`;
+}
+
+/* ---------- the record, made whole: lines for the day-by-day record ---------- */
+function recordDayLines(k) {
+  const d = peekDay(k), out = [], sub = s => out.push('   - ' + s);
+  if (d) {
+    realFoods(d).forEach(f => sub((f.slot ? f.slot + ': ' : '') + f.name + ' · ' + big(+f.kcal || 0) + ' cal' + (entryMacros(f) && entryMacros(f) !== 'no macro numbers' ? ' · ' + entryMacros(f) : '') + (f.feel && (f.feel.chips.length || f.feel.text) ? ' · felt: ' + [feelLabels(f.feel.chips), f.feel.text].filter(Boolean).join(', ') : '')));
+    stressEntries(k).filter(x => x.note).forEach(x => sub('stress ' + x.n + ' note: ' + x.note));
+    if (d.sleepNote && (d.sleepNote.chips.length || d.sleepNote.text)) sub('night: ' + [d.sleepNote.chips.map(c => wLabel(REST_CHIPS, c).toLowerCase()).join(', '), d.sleepNote.text].filter(Boolean).join(' · '));
+    if (+d.prayers > 0) sub('prayers: ' + d.prayers);
+  }
+  const g = gutRec(k); if (areaOn('gut') && g && (g.chips.length || g.stool || g.text)) sub('gut: ' + [g.chips.map(c => wLabel(GUT_CHIPS, c).toLowerCase()).join(', '), g.stool ? 'stool ' + wLabel(STOOL_CHIPS, g.stool).toLowerCase() : '', g.text].filter(Boolean).join(' · '));
+  const mr = menoRec(k); if (areaOn('meno') && Object.keys(mr).length) sub('symptoms: ' + (Object.keys(mr).filter(s => mr[s] > 0).map(s => wLabel(MENO_SYMPTOMS, s).toLowerCase() + ' ' + MENO_LEVELS[mr[s]].toLowerCase()).join(', ') || 'checked, none'));
+  S.weights.filter(w => w.date === k).forEach(w => sub('weight ' + wShow(w.kg))); S.waists.filter(w => w.date === k).forEach(w => sub('waist ' + waistShow(w.cm)));
+  S.bloodPressures.filter(x => { try { return keyOf(new Date(x.at)) === k; } catch (e) { return false; } }).forEach(x => sub('blood pressure ' + x.sys + '/' + x.dia + ', pulse ' + x.pulse + (x.note ? ' · ' + x.note : '')));
+  Object.entries(S.talks.heard || {}).filter(([u, dd]) => dd === k).forEach(([u]) => sub('talk heard: ' + (talkTitle(u) || u)));
+  (S.moments || []).filter(m => m.date === k).forEach(m => sub('moment: ' + [m.text, momTags(m).join(', ')].filter(Boolean).join(' · ') + (m.photoId ? ' (with a photo)' : '')));
+  return out;
+}
+const RECORD_LEFT_OUT = 'Not in this record: journal entries, photos and voice notes. They stay private, and they are in your backup.';
 
 /* ---------- setup: one optional step ---------- */
 function lookStepHtml() {
@@ -2061,7 +2155,7 @@ function youGroupRows(rows) {
   return `<div>${out}</div>`;
 }
 /* Practice: one plain line saying what each section is for. */
-const PRACTICE_CAPTIONS = { sit: 'Timed meditations, or sit with no goal.', listen: 'Osho’s talks, by theme or by series.', write: 'Your journal. It stays on this phone and is never sent anywhere.' };
+const PRACTICE_CAPTIONS = { sit: 'Timed meditations, or sit with no goal.', listen: 'Osho’s talks, by theme or by series.', write: 'Your journal and moments. What you type stays on this phone. If you speak into a box, your phone’s speech service may process the audio.' };
 function practiceCaption(v) { return PRACTICE_CAPTIONS[v] ? `<p class="tiny" style="margin:2px 2px 0">${PRACTICE_CAPTIONS[v]}</p>` : ''; }
 R.today = function () {
   const k = todayKey(), d = day(k), t = totals(d), q = QUOTES[Math.floor(Date.now() / 864e5) % QUOTES.length];
@@ -2078,6 +2172,7 @@ R.today = function () {
   ${mods().food ? energyFold(k) : ''}
   ${howAreYouHtml()}
   ${wholeMirrorHtml()}
+  ${mods().mind ? `<button class="navrow" data-a="mom-new" style="border-bottom:0"><span>What just happened?<small>A photo, a line, or a few tags</small></span></button>` : ''}
   ${eveningLineHtml()}
   <blockquote class="quote" style="margin:6px 4px 0">“${esc(q.t)}”<span>${esc(q.b)}</span></blockquote>
   </div>`;
@@ -3329,6 +3424,7 @@ function weeklyReviewHtml() {
   </div>${!q && f.bank != null ? `<p class="tiny" style="margin-top:6px">The week as a whole: ${f.logged.length} logged days came to ${big(f.logged.reduce((a, x) => a + x.eaten, 0))} calories against ${big(f.logged.reduce((a, x) => a + x.dt, 0))}.</p>` : ''}</section>
   <section class="card stack" style="gap:4px"><h2>Moving</h2><div class="facts">${row('Steps, a day on average', f.steps != null ? big(f.steps) + (q ? '' : '<span class="tiny" style="display:block;font-weight:400">of ' + big(f.sTarget) + '</span>') : 'None entered')}${f.steps != null ? row('Days with steps', f.stepDays) : ''}</div></section>
   ${dayByDayHtml(f.keys, q)}
+  ${momentsPlaybackHtml(f.keys)}
   ${!q && (f.closest.length || f.fullest.length) ? `<section class="card stack" style="gap:4px"><h2>The days</h2><div class="facts">${f.closest.length ? row('Closest to target', f.closest.map(x => day(x.dk)).join(', ')) : ''}${f.fullest.length ? row('Fullest', f.fullest.map(x => day(x.dk) + ' (' + big(x.diff) + ' over)').join(', ')) : ''}</div></section>` : ''}
   ${f.missing.length ? `<section class="card stack" style="gap:8px"><h2>Nothing logged</h2><p class="small muted">Add what you remember, or leave it.${f.target ? ' The week counts these at your usual ' + big(f.target) + '.' : ''}</p><div class="btns">${f.missing.map(x => `<button class="btn" data-a="review-fill" data-k="${x.dk}">${WDL[dateOf(x.dk).getDay()]}</button>`).join('')}</div></section>` : ''}
   <section class="card now stack" style="gap:10px"><p style="font-size:18px">${esc(weekQuestion(f))}</p>
@@ -4429,7 +4525,7 @@ function sitHtml() {
 }
 
 /* ---------- Pray ---------- */
-on('pray-toggle', b => { const t = T(), id = b.dataset.id; t.prayers[id] = !t.prayers[id]; save(); if (t.prayers[id]) bell(528, 2.5); render(); });
+on('pray-toggle', b => { const t = T(), id = b.dataset.id; t.prayers[id] = !t.prayers[id]; day(todayKey()).prayers = Object.values(t.prayers).filter(Boolean).length; save(); if (t.prayers[id]) bell(528, 2.5); render(); });
 function prayHtml() {
   const t = T();
   return `<p class="muted">Light the lamp when a prayer is done. The lamps go out at midnight.</p>
@@ -4673,22 +4769,31 @@ function wdb() { return new Promise((res, rej) => { const r = indexedDB.open('sa
 function wput(id, v) { return wdb().then(db => new Promise((res, rej) => { const tx = db.transaction('notes', 'readwrite'); tx.objectStore('notes').put(v, id); tx.oncomplete = res; tx.onerror = () => rej(tx.error); })); }
 function wget(id) { return wdb().then(db => new Promise((res, rej) => { const q = db.transaction('notes').objectStore('notes').get(id); q.onsuccess = () => res(q.result || null); q.onerror = () => rej(q.error); })); }
 function wclear() { return wdb().then(db => new Promise(res => { const tx = db.transaction('notes', 'readwrite'); tx.objectStore('notes').clear(); tx.oncomplete = res; tx.onerror = res; })).catch(() => {}); }
-const JQ = [['direct', 'What is moving in you right now? Watch it like clouds passing: anger, fear, wanting. Don’t hold it, don’t push it away.'], ['story', 'Who is watching?'], ['nextStep', 'Stay with the one who is watching. Where does the ‘I’ rise from?'], ['wonder', 'If you like: what surprised you today?']];
-on('j-mode', b => { journalMode = b.dataset.m; journalEdit = null; render(); window.scrollTo(0, 0); });
-on('j-edit', b => { journalEdit = S.witness.entries.find(e => e.id === b.dataset.id) || null; journalMode = 'write'; render(); });
-on('j-thread', b => { journalEdit = { tags: [b.dataset.t] }; journalMode = 'write'; render(); });
+/* the journal in layers. Both sets save into the same four fields (direct, story, nextStep, wonder), so older entries and every
+   other part of the app read them as before. An entry remembers which set it was written with (layer); older entries count as deep. */
+const JQ_SETS = {
+  everyday: [['direct', 'What\'s going on in you right now? Name it - anger, worry, wanting - and let it pass.'], ['story', 'And who\'s the one noticing all that?'], ['nextStep', 'Rest there a moment. That\'s the real you.'], ['wonder', 'Anything surprise you today?']],
+  deep: [['direct', 'Wherever you are - what\'s moving through you right now? A thought, a feeling, a tension. Watch it drift past like weather. Nothing to fix, nothing to chase away.'], ['story', 'And notice: whatever you can watch, you are watching. So who is the watcher?'], ['nextStep', 'Don\'t answer in words. Rest there, as the watching itself. A few easy breaths. Nothing to achieve.'], ['wonder', 'Now come back smiling. What made you wonder, laugh, or quietly glow today?']]
+};
+const JQ_LABELS = { everyday: ['What was going on', 'Who was noticing', 'Resting there', 'What surprised you'], deep: ['What was moving', 'The watcher', 'Resting there', 'What made you wonder'] };
+let journalLayer = 'everyday';
+const jqs = () => JQ_SETS[journalLayer] || JQ_SETS.deep;
+const entryLabel = (e, i) => JQ_LABELS[JQ_SETS[e && e.layer] ? e.layer : 'deep'][i];
+on('j-mode', b => { journalMode = b.dataset.m; if (b.dataset.l) journalLayer = b.dataset.l; journalEdit = null; render(); window.scrollTo(0, 0); });
+on('j-edit', b => { journalEdit = S.witness.entries.find(e => e.id === b.dataset.id) || null; journalLayer = (journalEdit && JQ_SETS[journalEdit.layer]) ? journalEdit.layer : 'deep'; journalMode = 'write'; render(); });
+on('j-thread', b => { journalEdit = { tags: [b.dataset.t] }; journalLayer = 'deep'; journalMode = 'write'; render(); });
 on('j-del', b => { const ix = S.witness.entries.findIndex(e => e.id === b.dataset.id); confirmSheet('Delete this entry?', 'It will be gone from this phone.', 'Delete', () => { const gone = S.witness.entries.splice(ix, 1)[0]; save(); render(); undoBar('Entry deleted.', () => { S.witness.entries.splice(ix, 0, gone); save(); render(); }); }, true); });
 on('j-play', async b => { const a = await wget(b.dataset.id).catch(() => null); if (!a || !a.blob) { toast('No voice note found on this phone.'); return; } const au = new Audio(URL.createObjectURL(a.blob)); au.play().catch(() => toast('Couldn’t play the voice note.')); });
 on('j-rec', async b => {
   if (voiceRec && voiceRec.state === 'recording') { voiceRec.stop(); b.textContent = 'Record a voice note'; return; }
   try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); voiceChunks = []; voiceRec = new MediaRecorder(st); voiceRec.ondataavailable = e => voiceChunks.push(e.data); voiceRec.onstop = () => { voiceDraft = new Blob(voiceChunks, { type: voiceRec.mimeType }); st.getTracks().forEach(t => t.stop()); const s = $('#j-vs'); if (s) s.textContent = 'Voice note ready.'; }; voiceRec.start(); b.textContent = 'Stop recording'; } catch (e) { const s = $('#j-vs'); if (s) s.textContent = 'The microphone isn’t available.'; }
 });
-function journalCollect() { const o = { kind: ($('#j-kind') || {}).value || 'Free writing', tags: $$('[data-jtag]:checked').map(x => x.dataset.jtag) }; JQ.forEach(q => { const el = $('#j-' + q[0]); o[q[0]] = el ? el.value : ''; }); return o; }
+function journalCollect() { const o = { kind: ($('#j-kind') || {}).value || 'Free writing', tags: $$('[data-jtag]:checked').map(x => x.dataset.jtag) }; jqs().forEach(q => { const el = $('#j-' + q[0]); o[q[0]] = el ? el.value : ''; }); o.layer = journalLayer; return o; }
 on('j-save', async () => {
   jSpeakStop();
-  const o = journalCollect(); if (!JQ.some(q => (o[q[0]] || '').trim()) && !voiceDraft) { toast('Nothing written yet.'); return; }
+  const o = journalCollect(); if (!jqs().some(q => (o[q[0]] || '').trim()) && !voiceDraft) { toast('Nothing written yet.'); return; }
   const old = journalEdit && journalEdit.id ? journalEdit : {}, id = old.id || uid(), now = new Date().toISOString();
-  const entry = { ...old, id, created: old.created || now, updated: now, kind: o.kind, direct: o.direct.trim(), story: o.story.trim(), nextStep: o.nextStep.trim(), wonder: (o.wonder || '').trim(), tags: o.tags };
+  const entry = { ...old, id, created: old.created || now, updated: now, kind: o.kind, direct: o.direct.trim(), story: o.story.trim(), nextStep: o.nextStep.trim(), wonder: (o.wonder || '').trim(), tags: o.tags, layer: journalLayer };
   S.witness.entries = S.witness.entries.filter(x => x.id !== id); S.witness.entries.unshift(entry);
   if (voiceDraft) { await wput(id, { blob: voiceDraft, mime: voiceDraft.type }).catch(() => {}); entry.hasVoice = true; voiceDraft = null; }
   try { localStorage.removeItem(JOURNAL_DRAFT_KEY); } catch (e) {}
@@ -4712,24 +4817,28 @@ on('j-speak', b => {
 function writeHtml() {
   const w = S.witness;
   if (journalMode === 'write') {
-    let e = journalEdit || {}; if (!journalEdit) { try { const d = JSON.parse(localStorage.getItem(JOURNAL_DRAFT_KEY) || 'null'); if (d) e = d; } catch (x) {} }
+    let e = journalEdit || {}; if (!journalEdit) { try { const d = JSON.parse(localStorage.getItem(JOURNAL_DRAFT_KEY) || 'null'); if (d) { e = d; if (JQ_SETS[d.layer]) journalLayer = d.layer; } } catch (x) {} }
     return `${backBar('Journal', 'j-home')}<p class="journal-q">Not homework. Just watching, the way you'd watch the river.</p>
+    ${journalEdit && journalEdit.id ? '' : `<nav class="seg" aria-label="Which questions">${[['everyday', 'Everyday'], ['deep', 'Deeper']].map(x => `<button data-a="j-layer" data-l="${x[0]}" aria-current="${journalLayer === x[0]}" style="font-size:16px">${x[1]}</button>`).join('')}</nav>`}
     <div><label class="lab" for="j-kind">When</label><select class="input" id="j-kind">${['Free writing', 'Before meditation', 'After meditation', 'Gratitude'].map(k => `<option${e.kind === k ? ' selected' : ''}>${k}</option>`).join('')}</select></div>
     ${micSupported() ? '<p class="small muted">Tap the microphone beside a question to speak your answer. Your phone’s browser turns speech into words, which may use Google or Apple.</p>' : ''}
-    ${JQ.map(q => `<div><div class="between" style="gap:10px;align-items:flex-end"><label class="lab" for="j-${q[0]}" style="color:var(--ink);font-size:16px;flex:1">${esc(q[1])}</label>${micSupported() ? `<button class="iconbtn" data-a="j-speak" data-f="${q[0]}" aria-pressed="false" aria-label="Speak your answer to: ${esc(q[1])}" style="width:48px;min-height:48px;margin-bottom:6px">${MIC_SVG}</button>` : ''}</div><textarea class="input" id="j-${q[0]}" data-jdraft>${esc(e[q[0]] || '')}</textarea><span class="small muted" id="js-${q[0]}" role="status"></span></div>`).join('')}
+    ${jqs().map(q => `<div><div class="between" style="gap:10px;align-items:flex-end"><label class="lab" for="j-${q[0]}" style="color:var(--ink);font-size:16px;flex:1">${esc(q[1])}</label>${micSupported() ? `<button class="iconbtn" data-a="j-speak" data-f="${q[0]}" aria-pressed="false" aria-label="Speak your answer to: ${esc(q[1])}" style="width:48px;min-height:48px;margin-bottom:6px">${MIC_SVG}</button>` : ''}</div><textarea class="input" id="j-${q[0]}" data-jdraft>${esc(e[q[0]] || '')}</textarea><span class="small muted" id="js-${q[0]}" role="status"></span></div>`).join('')}
     <p class="journal-q" style="font-size:18px;color:var(--ink2)">Now put it all down. Nothing to carry, nowhere to reach.</p>
     <div><span class="lab">Threads</span><div class="chips">${WITNESS_TAGS.map(t => `<label class="chip" style="display:inline-flex;align-items:center;gap:8px"><input type="checkbox" data-jtag="${esc(t)}" ${(e.tags || []).includes(t) ? 'checked' : ''} style="accent-color:var(--green)"> ${esc(t)}</label>`).join('')}</div></div>
     <div class="card stack" style="gap:8px"><button class="btn" data-a="j-rec">Record a voice note</button><span class="tiny" id="j-vs"></span></div>
     <button class="btn primary big" data-a="j-save">Save</button>`;
   }
-  if (journalMode === 'entries') return `${backBar('Journal', 'j-home')}<h2>Entries</h2>${w.entries.length ? w.entries.map(e => `<article class="card stack" style="gap:6px">${validDate(e.created) ? `<span class="tiny">${fmtD(e.created) + ', ' + fmtTime(e.created)}${e.practice || e.kind ? ' · ' + esc(e.practice || e.kind) : ''}${e.from === 'witnessJournal' ? ' · from Witness Journal' : ''}</span>` : e.practice || e.kind || e.from === 'witnessJournal' ? `<span class="tiny">${esc([e.practice || e.kind, e.from === 'witnessJournal' ? 'from Witness Journal' : ''].filter(Boolean).join(' · '))}</span>` : ''}${e.direct ? `<p style="white-space:pre-wrap">${esc(e.direct)}</p>` : ''}${e.story ? `<p class="muted small" style="white-space:pre-wrap">${esc(e.story)}</p>` : ''}${e.nextStep ? `<p class="muted small" style="white-space:pre-wrap"><span class="tiny">Resting there · </span>${esc(e.nextStep)}</p>` : ''}${e.wonder ? `<p class="small" style="white-space:pre-wrap"><span class="tiny">What surprised you · </span>${esc(e.wonder)}</p>` : ''}${(e.tags || []).length ? `<p class="tiny">${e.tags.map(esc).join(' · ')}</p>` : ''}<div class="btns">${e.hasVoice ? `<button class="btn" data-a="j-play" data-id="${e.id}">Play voice note</button>` : ''}<button class="btn" data-a="j-edit" data-id="${e.id}">Edit</button><button class="btn danger" data-a="j-del" data-id="${e.id}">Delete</button></div></article>`).join('') : '<p class="tiny">Nothing written yet.</p>'}`;
+  if (journalMode === 'entries') return `${backBar('Journal', 'j-home')}<h2>Entries</h2>${w.entries.length ? w.entries.map(e => `<article class="card stack" style="gap:6px">${validDate(e.created) ? `<span class="tiny">${fmtD(e.created) + ', ' + fmtTime(e.created)}${e.practice || e.kind ? ' · ' + esc(e.practice || e.kind) : ''}${e.from === 'witnessJournal' ? ' · from Witness Journal' : ''}</span>` : e.practice || e.kind || e.from === 'witnessJournal' ? `<span class="tiny">${esc([e.practice || e.kind, e.from === 'witnessJournal' ? 'from Witness Journal' : ''].filter(Boolean).join(' · '))}</span>` : ''}${e.direct ? `<p style="white-space:pre-wrap">${esc(e.direct)}</p>` : ''}${e.story ? `<p class="muted small" style="white-space:pre-wrap"><span class="tiny">${entryLabel(e, 1)} · </span>${esc(e.story)}</p>` : ''}${e.nextStep ? `<p class="muted small" style="white-space:pre-wrap"><span class="tiny">${entryLabel(e, 2)} · </span>${esc(e.nextStep)}</p>` : ''}${e.wonder ? `<p class="small" style="white-space:pre-wrap"><span class="tiny">${entryLabel(e, 3)} · </span>${esc(e.wonder)}</p>` : ''}${(e.tags || []).length ? `<p class="tiny">${e.tags.map(esc).join(' · ')}</p>` : ''}<div class="btns">${e.hasVoice ? `<button class="btn" data-a="j-play" data-id="${e.id}">Play voice note</button>` : ''}<button class="btn" data-a="j-edit" data-id="${e.id}">Edit</button><button class="btn danger" data-a="j-del" data-id="${e.id}">Delete</button></div></article>`).join('') : '<p class="tiny">Nothing written yet.</p>'}`;
+  if (journalMode === 'moments') return momentsPageHtml();
   if (journalMode === 'threads') return `${backBar('Journal', 'j-home')}<h2>Threads</h2><p class="muted small">Questions to return to, without forcing an answer.</p><div>${WITNESS_TAGS.map(t => `<button class="navrow" data-a="j-thread" data-t="${esc(t)}"><span>${esc(t)}</span></button>`).join('')}</div>`;
-  return `<section class="card stack"><h2>What is true in experience now?</h2><p class="muted small">A quiet place for direct seeing.</p><button class="btn primary big" data-a="j-mode" data-m="write">Write</button></section>
-  <div><button class="navrow" data-a="j-mode" data-m="entries"><span>Entries<small>Read back what you’ve written</small></span></button><button class="navrow" data-a="j-mode" data-m="threads"><span>Threads<small>Questions to return to</small></span></button></div>
+  return `<section class="card stack"><h2>What just happened?</h2><p class="muted small">A photo, a line, or a few tags. One tap, in the moment.</p><button class="btn primary big" data-a="mom-new">Add a moment</button></section>
+  <section class="card stack"><h2>What is true in experience now?</h2><p class="muted small">A quiet place for direct seeing. A few easy questions, or go deeper.</p><div class="btns"><button class="btn primary" data-a="j-mode" data-m="write" data-l="everyday">Write</button><button class="btn" data-a="j-mode" data-m="write" data-l="deep">Go deeper</button></div></section>
+  <div><button class="navrow" data-a="j-mode" data-m="moments"><span>Moments<small>What you kept, in the order it happened</small></span></button><button class="navrow" data-a="j-mode" data-m="entries"><span>Entries<small>Read back what you’ve written</small></span></button><button class="navrow" data-a="j-mode" data-m="threads"><span>Threads<small>Questions to return to</small></span></button></div>
   ${onThisDay()}
   ${readingCard()}
   ${gratitudeHtml()}`;
 }
+on('j-layer', b => { const o = journalCollect(); journalLayer = b.dataset.l; try { localStorage.setItem(JOURNAL_DRAFT_KEY, JSON.stringify(Object.assign(o, { layer: journalLayer }))); } catch (x) {} if (journalEdit && !journalEdit.id) journalEdit = Object.assign({}, journalEdit, o); render(); });
 on('j-home', () => { jSpeakStop(); journalMode = 'home'; journalEdit = null; render(); });
 
 /* ---------- Remember: the Stop, anger, the bell, gratitude ---------- */
@@ -4855,13 +4964,20 @@ function youHome() {
 /* ---------- Ask the mirror ----------
    One question, one answer, from your own logs only. The AI is told to give facts and numbers and nothing else:
    no advice, no judgement, no commentary; and to say plainly when the logs can't answer.
-   What goes out: the question and a summary of the last 90 days of logs. Your journal is never sent. Nothing is kept. */
+   What goes out: the question and a summary of the last 90 days of logs (see the screen's own list). Your journal and moments are never sent. Nothing is kept. */
 let mirrorQ = '', mirrorA = null, mirrorBusy = false, mirrorBy = '';
 function mirrorContext() {
   const t = todayKey(), from = addDays(t, -90), p = S.profile, r1 = x => Math.round(x * 10) / 10;
   const days = Object.keys(S.days).filter(k => k >= from && k <= t).sort().map(k => { const d = S.days[k], tt = totals(d), o = { date: k };
     if ((d.foods || []).length) { o.kcal = tt.kcal; o.protein_g = r1(tt.protein); o.foods = d.foods.slice(0, 12).map(f => f.name + (f.slot ? ' (' + f.slot + ')' : '')); }
-    if (d.silent) o.marked_nothing_to_log = true; if (+d.steps) o.steps = +d.steps; if (+d.water) o.water_glasses = +d.water; if (+d.sleep) o.sleep_h = +d.sleep; if (+d.walkMin) o.walk_min = +d.walkMin; return o; }).filter(o => Object.keys(o).length > 1);
+    if (d.silent) o.marked_nothing_to_log = true; if (+d.steps) o.steps = +d.steps; if (+d.water) o.water_glasses = +d.water; if (+d.sleep) o.sleep_h = +d.sleep; if (+d.walkMin) o.walk_min = +d.walkMin;
+    const sn = stressEntries(k); if (sn.length) o.stress_checkins = sn.map(x => +x.n);
+    if (d.rested >= 1) o.rested_1_to_5 = +d.rested;
+    if (d.sleepNote && ((d.sleepNote.chips || []).length || d.sleepNote.text)) o.sleep_notes = { tags: (d.sleepNote.chips || []).map(c => wLabel(REST_CHIPS, c)), text: d.sleepNote.text || '' };
+    const fl = {}; (d.foods || []).forEach(f => { if (f.feel && f.feel.chips && f.feel.chips.length) fl[f.slot || 'snack'] = f.feel.chips.map(c => wLabel(FEEL_CHIPS, c)); }); if (Object.keys(fl).length) o.meal_feelings = fl;
+    const gt = gutRec(k); if (areaOn('gut') && gt && (gt.chips.length || gt.stool)) o.gut = { felt: gt.chips.map(c => wLabel(GUT_CHIPS, c)), stool: gt.stool ? wLabel(STOOL_CHIPS, gt.stool) : '' };
+    const mr = menoRec(k); if (areaOn('meno') && Object.keys(mr).length) { o.symptoms = {}; Object.keys(mr).forEach(x => { o.symptoms[wLabel(MENO_SYMPTOMS, x)] = MENO_LEVELS[mr[x]]; }); }
+    return o; }).filter(o => Object.keys(o).length > 1);
   const inRange = x => x.date >= from && x.date <= t;
   return {
     today: t,
@@ -4903,7 +5019,7 @@ function mirrorHtml() {
   <button class="btn primary big" data-a="mirror-ask" ${mirrorBusy || !keys || off ? 'disabled' : ''}>${mirrorBusy ? 'Looking at your logs…' : 'Ask'}</button>
   ${!keys ? '<p class="small">This needs an AI key: You › Settings › Connect Gemini, or Backup AIs.</p>' : off ? '<p class="small">You’re offline. Ask again when you’re online.</p>' : ''}
   ${mirrorA ? `<section class="card stack" style="gap:6px" aria-live="polite"><p style="white-space:pre-wrap">${esc(mirrorA)}</p><p class="tiny">From ${esc(mirrorBy)}, reading your logs. Not saved.</p></section>` : ''}
-  <p class="tiny">What goes to your AI: the question and a summary of the last 90 days of food, steps, water, sleep, workouts, sittings, talks, weight, waist and blood pressure. Your journal is not sent. Nothing is kept on this phone or anywhere.</p></div>`;
+  <p class="tiny">What goes to your AI: the question and a summary of the last 90 days of food, steps, water, sleep, how rested you felt and your sleep notes, stress check-ins (the numbers only), how meals felt (the ticked words), gut and symptom records if you keep them (ticked words and levels, not typed notes), workouts, sittings, talks, weight, waist and blood pressure. Your journal and your moments are not sent. Nothing is kept on this phone or anywhere.</p></div>`;
 }
 on('mirror-ask', async () => {
   const q = (($('#mq') || {}).value || '').trim(); if (!q) { toast('Type a question first.'); return; }
@@ -5253,6 +5369,7 @@ async function backupObject() {
   for (const e of out.witness.entries) { const a = await wget(e.id).catch(() => null); if (a && a.blob) { e.audio = { mimeType: a.blob.type || a.mime || 'audio/webm', base64: await blob64(a.blob) }; voices++; } }
   for (const p of out.photos) { if (p.dataUrl) { photos++; continue; } const r = await pget(p.id).catch(() => null); if (r && r.blob) { p.image = { mimeType: r.blob.type || 'image/jpeg', base64: await blob64(r.blob) }; photos++; } }
   for (const d of Object.values(out.days || {})) for (const f of (d.foods || [])) { if (!f.photoId) continue; const r = await pget(f.photoId).catch(() => null); if (r && r.blob) { f.photoImage = { mimeType: r.blob.type || 'image/jpeg', base64: await blob64(r.blob) }; photos++; } }
+  for (const m of (out.moments || [])) { if (!m.photoId) continue; const r = await pget(m.photoId).catch(() => null); if (r && r.blob) { m.photoImage = { mimeType: r.blob.type || 'image/jpeg', base64: await blob64(r.blob) }; photos++; } }
   out.backup = { format: 'sadhana-v1', app: 'Prakash ' + VERSION, exported: new Date().toISOString(), voiceNotes: voices, photos };
   return out;
 }
@@ -5293,6 +5410,7 @@ on('restore-go', async () => {
   const j = restoreCandidate && restoreCandidate.j; if (!j) return;
   for (const e of ((j.witness || {}).entries || [])) { if (e.audio && e.audio.base64) { await wput(e.id, { blob: b64blob(e.audio.base64, e.audio.mimeType), mime: e.audio.mimeType }).catch(() => {}); e.hasVoice = true; } delete e.audio; }
   for (const d of Object.values(j.days || {})) for (const f of (d.foods || [])) { if (f.photoImage && f.photoImage.base64 && f.photoId) await pput(f.photoId, { blob: b64blob(f.photoImage.base64, f.photoImage.mimeType), mime: f.photoImage.mimeType }).catch(() => {}); delete f.photoImage; }
+  for (const m of (j.moments || [])) { if (m.photoImage && m.photoImage.base64 && m.photoId) await pput(m.photoId, { blob: b64blob(m.photoImage.base64, m.photoImage.mimeType), mime: m.photoImage.mimeType }).catch(() => {}); delete m.photoImage; }
   for (const p of (j.photos || [])) { if (p.image && p.image.base64) { await pput(p.id, { blob: b64blob(p.image.base64, p.image.mimeType), mime: p.image.mimeType }).catch(() => {}); } delete p.image; }
   const key = S.profile.geminiKey, more = {}; AI_KEYS.forEach(k => { if (S.profile[k]) more[k] = S.profile[k]; }); const live = { walkTimer: S.walkTimer, meditationTimer: S.meditationTimer, sleepTimer: S.sleepTimer }; S = migrate(j); Object.assign(S, live); AI_KEYS.forEach(k => delete S.profile[k]); if (key) S.profile.geminiKey = key; Object.assign(S.profile, more); delete S.needsWelcome; S.profile.setupDone = true; S.profile.onboardedV = 1;
   saveNow(); closeSheet(true); restoreCandidate = null; go('today'); toast('Backup restored.');
@@ -5301,6 +5419,7 @@ function backupHtml() {
   return `<div class="stack">${backBar('You', 'you-home')}<h1>Backup and restore</h1><p class="muted small">Everything lives on this phone. Download a backup every week or two, and always before changing phones or clearing the browser.</p>
   <div class="stack"><button class="btn primary big" data-a="backup-plain">Back up now</button><button class="btn" data-a="backup-enc">Download an encrypted backup</button><label class="btn filebtn">Restore from a backup file<input type="file" id="restore-file" accept=".json,.prakash,application/json,application/octet-stream"></label></div>
   <p class="tiny">Backups include photos and voice notes, but never your Gemini key.</p>
+  <p class="tiny">A plain backup can be read by anyone who gets the file. The encrypted one is the safer choice.</p>
   <section class="card stack" style="border-color:var(--danger-line)"><h2>Start fresh</h2><p class="muted small">Downloads a backup first, then clears your logs, photos and journal. Your settings stay.</p><button class="btn danger" data-a="fresh">Download a backup and start fresh</button></section></div>`;
 }
 on('fresh', async b => {
