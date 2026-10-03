@@ -16,7 +16,7 @@ const handler = async (req, res) => {
     if (op === 'down') { globalThis.__down = !!b.down; return send(200, {}); }
     if (globalThis.__down) return send(503, { error: 'down', code: 'unavailable' });
     if (op === 'write') { const m = col(b.uid, b.store), cur = m.get(b.id), cmp = (a, c) => (a.w - c.w) || (a.c - c.c) || String(a.d).localeCompare(String(c.d)); log.push({ op, uid: b.uid, store: b.store, id: b.id, doc: b.doc });
-      if (cur && cmp(cur.rev, b.doc.rev) > 0) return send(200, { result: 'stale' }); m.set(b.id, { ...b.doc, srv: ++clock }); return send(200, { result: 'written' }); }
+      if (cur && (b.doc.rev.w === 0 || cmp(cur.rev, b.doc.rev) > 0)) return send(200, { result: 'stale' }); if (cur && cmp(cur.rev, b.doc.rev) === 0) return send(200, { result: 'same' }); m.set(b.id, { ...b.doc, srv: ++clock }); return send(200, { result: 'written' }); }
     if (op === 'list') return send(200, { docs: [...col(b.uid, b.store)].filter(([, d]) => d.srv > b.since).map(([id, d]) => ({ id, ...d })) });
     if (op === 'keydocs') return send(200, { docs: [...col(b.uid, 'journalKeys')].map(([id, d]) => ({ id, ...d })) });
     if (op === 'createkey') { const m = col(b.uid, 'journalKeys'); if (m.has(b.keyId)) return send(200, { result: 'exists' }); m.set(b.keyId, { ...b.doc, srv: ++clock }); log.push({ op, uid: b.uid, id: b.keyId, doc: b.doc }); return send(200, { result: 'created' }); }

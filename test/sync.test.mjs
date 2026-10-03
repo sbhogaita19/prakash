@@ -12,7 +12,7 @@ function makeCloud() {
       const me = this;
       return {
         async write(store, id, doc) { if (me.down) throw Object.assign(Error('unavailable'), { code: 'unavailable' }); if (me.quota) throw Object.assign(Error('q'), { code: 'resource-exhausted' });
-          const cur = docs[store].get(id); if (cur && cmpRev(cur.rev, doc.rev) > 0) return 'stale';
+          const cur = docs[store].get(id); if (cur && (doc.rev.w === 0 || cmpRev(cur.rev, doc.rev) > 0)) return 'stale'; if (cur && cmpRev(cur.rev, doc.rev) === 0) return 'same';
           docs[store].set(id, { ...doc, srv: ++clock }); notify(store, id); return 'written'; },
         listen(store, since, cb) { const s = { store, since, cb }; subs.push(s); const all = [...docs[store]].filter(([, d]) => d.srv > since).map(([id, d]) => ({ id, ...d })); if (all.length) setTimeout(() => cb(all), 0); return () => subs.splice(subs.indexOf(s), 1); }
       };
@@ -131,4 +131,23 @@ test('an empty remote answer is never read as a wipe', async () => {
 test('changes made while sync was not running are sent when it starts', async () => {
   const cloud = makeCloud(), A = await device(cloud, 'A'); A.rec.set('weight:w1', { type: 'weight', obj: { kg: 70 } });
   await A.eng.start(); await A.eng.flush(); assert.equal(cloud.docs.records.size, 1);
+});
+
+test('two devices that both start by adopting: the first one up stays, the second gives way and keeps its copy aside', async () => {
+  const cloud = makeCloud(), A = await device(cloud, 'zzz'), B = await device(cloud, 'aaa');   // B sorts before A: the old tie-break would have let it win
+  A.rec.set('profile', { type: 'profile', obj: { kcal: 1700 } }); await A.eng.start({ adopt: true }); await A.eng.flush();
+  B.rec.set('profile', { type: 'profile', obj: { kcal: 9999 } }); B.rec.set('day:own', { type: 'day', obj: { s: 1 } });
+  await B.eng.start({ adopt: true }); await wait(40); await B.eng.flush(); await wait(20);
+  assert.equal(cloud.docs.records.get('profile').json, JSON.stringify({ kcal: 1700 })); assert.equal(B.rec.get('profile').obj.kcal, 1700);
+  assert.ok(B.eng.lost().some(l => l.key === 'records:profile' && l.json.includes('9999'))); assert.ok(cloud.docs.records.has('day:own'));
+});
+test('a placeholder never overwrites an existing cloud record, even one that sorts lower', async () => {
+  const cloud = makeCloud(), A = await device(cloud, 'aaa', { now: 10 }); A.rec.set('profile', { type: 'profile', obj: { v: 1 } }); await A.eng.start(); await A.eng.flush();
+  const before = JSON.stringify(cloud.docs.records.get('profile'));
+  const B = await device(cloud, 'zzz'); B.rec.set('profile', { type: 'profile', obj: { v: 2 } }); await B.eng.start({ adopt: true }); await B.eng.flush(); await wait(20);
+  assert.equal(JSON.stringify(cloud.docs.records.get('profile')), before);
+});
+test('re-sending the same change after a lost acknowledgement is harmless and ends as synced', async () => {
+  const cloud = makeCloud(), A = await device(cloud, 'A'); A.rec.set('weight:w1', { type: 'weight', obj: { kg: 1 } }); await A.eng.start(); await A.eng.flush();
+  const doc = cloud.docs.records.get('weight:w1'); assert.equal(await cloud.io().write('records', 'weight:w1', { ...doc }), 'same');
 });
