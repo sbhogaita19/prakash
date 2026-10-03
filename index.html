@@ -350,8 +350,16 @@ table.t th,table.t td{padding:8px 6px;border-bottom:1px solid var(--hair2);text-
 <script>
 'use strict';
 /* ================= Prakash ================= */
-const VERSION = '1.15.0';
-const KEY = 'sadhana-v1';            // kept so existing data carries over
+const VERSION = '1.17.0';
+const KEY = 'sadhana-v1';            // kept so existing data carries over (the guest workspace)
+/* 1.17.0: a signed-in account has its own workspace on this phone, beside the guest one. Guest data is never overwritten by it. */
+const WS_KEY = 'prakash-ws-active', ACCT_PREFIX = 'prakash-acct-';
+let WSID = 'guest'; try { WSID = localStorage.getItem(WS_KEY) || 'guest'; } catch (e) {}
+const wsKey = id => id === 'guest' ? KEY : KEY + '-u-' + id;
+const acctMeta = id => { try { return JSON.parse(localStorage.getItem(ACCT_PREFIX + id) || 'null'); } catch (e) { return null; } };
+let ACCT = WSID === 'guest' ? null : acctMeta(WSID); if (WSID !== 'guest' && !ACCT) WSID = 'guest';
+const journalOn = () => !!(ACCT && ACCT.journalOn);
+let acctHook = null;
 const DRAFT_KEY = 'prakash-workout-draft-v1';
 const JOURNAL_DRAFT_KEY = 'prakash-journal-draft-v1';
 const GEMINI_MODELS = ['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-3.6-flash', 'gemini-3.5-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3-flash-preview']; // tried in order; first that answers wins
@@ -482,10 +490,14 @@ function migrate(s) {
   }
   return s;
 }
-function load() { try { const raw = localStorage.getItem(KEY); if (raw) return migrate(JSON.parse(raw)); } catch (e) {} return defaults(); }
+function load() { try { const raw = localStorage.getItem(wsKey(WSID)); if (raw) return migrate(JSON.parse(raw)); } catch (e) {} return defaults(); }
 let S;
 let saveT = null;
-function saveNow() { clearTimeout(saveT); saveT = null; staplesMemo = null; try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) { toast('The phone is out of space for Prakash. Download a backup, then delete old photos.'); } }
+function saveNow() {
+  clearTimeout(saveT); saveT = null; staplesMemo = null;
+  try { if (!wsGuardOk()) { location.reload(); return; } localStorage.setItem(wsKey(WSID), JSON.stringify(persistView(S))); } catch (e) { toast('The phone is out of space for Prakash. Download a backup, then delete old photos.'); }
+  if (acctHook) acctHook.afterSave();
+}
 function save() { clearTimeout(saveT); saveT = setTimeout(saveNow, 250); }
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden && saveT) saveNow(); });
@@ -2051,7 +2063,7 @@ function momSheetBody() {
 function momSwap() { const w = $('#mom-wrap'); if (w) { momRead(); w.outerHTML = momSheetBody(); fillMealPhotos($('.sheet') || document); } }
 function momRead() { if (!momDraft) return; const t = $('#mom-text'), d = $('#mom-date'); if (t) momDraft.text = t.value; if (d && d.value) momDraft.date = d.value; }
 function momOpen(m) { momDraft = m ? { id: m.id, date: m.date, text: m.text || '', who: (m.who || []).slice(), where: (m.where || []).slice(), felt: (m.felt || []).slice(), photoId: m.photoId || null, photo: null } : { id: null, date: todayKey(), text: '', who: [], where: [], felt: [], photoId: null, photo: null }; openSheet(momSheetBody(), { title: 'What just happened?' }); fillMealPhotos($('.sheet') || document); }
-on('mom-new', () => momOpen(null));
+on('mom-new', () => { if (journalLocked()) { toast('Your journal is locked. Open You, Account and sync.'); return; } momOpen(null); });
 on('mom-edit', b => { const m = momById(b.dataset.id); if (m) momOpen(m); });
 on('mom-chip', b => { momRead(); const l = momDraft[b.dataset.g], c = b.dataset.c, i = l.indexOf(c); if (i < 0) l.push(c); else l.splice(i, 1); momSwap(); });
 document.addEventListener('change', async e => {
@@ -2107,6 +2119,314 @@ function recordDayLines(k) {
 }
 const RECORD_LEFT_OUT = 'Not in this record: journal entries, photos and voice notes. They stay private, and they are in your backup.';
 
+/* ================= 1.17.0: Account and sync, and the encrypted journal =================
+   Everything here is optional and off until Firebase is configured (firebase-config.js) and the person signs in and agrees.
+   - The app always saves to this phone first. The network never decides whether something is saved or shown.
+   - A signed-in account has its own separate workspace on this phone. Signing out returns to a separate local workspace.
+   - The journal (entries, moments, gratitude, weekly and reading and talk notes, the Stop note) is encrypted on this phone with a
+     random data key before it is saved in the account workspace or sent anywhere. The key is wrapped by a 12-word recovery phrase
+     through Argon2id. Google sign-in is NOT the journal key.
+   - Photos and voice notes never leave the phone. */
+const SYNC_VERSION_NOTE = '1.17.0';
+const SYNC_COVERS = {
+  enc: 'Encrypted on this phone before they sync: your journal entries, moments (their words and tags), gratitude lines, weekly notes, reading notes, notes on talks and your Stop note.',
+  plain: 'Synced as readable records (not end-to-end encrypted): food, steps, water, sleep, stress, gut and symptom logs including notes you typed on them, walks, workouts, sittings, weight, waist, blood pressure, talks you marked heard, and your profile (goals, targets, height, date of birth, sex, units).',
+  local: 'Stays on this phone only: photos, voice notes, your Gemini and other AI keys, the training plan and history, saved dishes and favourites, and timers.'
+};
+const PROFILE_SYNC = ['sex', 'dob', 'heightCm', 'kcalTarget', 'proteinTarget', 'waterTarget', 'stepsTarget', 'moveTarget', 'stillTarget', 'kcalSet', 'goalWeight', 'waistGoalCm', 'waistUnit', 'weightUnit', 'wake', 'foodFrom', 'foodTo', 'bed', 'trainingDays', 'bpSafe', 'vegetarian', 'eggFree', 'breathBeforeMeals', 'silentWeekday', 'restSec', 'modules', 'goals', 'areas', 'menoTrack'];
+const idHash = str => { let h1 = 0xdeadbeef, h2 = 0x41c6ce57; for (let i = 0; i < str.length; i++) { const c = str.charCodeAt(i); h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677); } h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909); h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909); return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36); };
+const fpJ = (type, obj) => idHash(type + '|' + JSON.stringify(obj));
+const sMod = n => import('./prakash-' + n + '.js');
+let jReady = false, KEYREF = null, localFp = new Map(), jdMem = null, jdTimer = null, ENG = null, SYNCSTAT = { state: 'off', pending: 0 }, FBU = null, FBLOAD = null, AUTHM = null, CFG = null;
+let acctUi = { step: 'home', phrase: null, pos: [], busy: '', msg: '', err: '' };
+const TABID = Math.random().toString(36).slice(2);
+const journalLocked = () => journalOn() && !jReady;
+const isNativeApp2 = () => { try { return !!(window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()); } catch (e) { return false; } };
+const saveAcct = () => { try { if (ACCT) localStorage.setItem(ACCT_PREFIX + ACCT.uid, JSON.stringify(ACCT)); } catch (e) {} };
+function deviceId() { try { let d = localStorage.getItem('prakash-device-id'); if (!d) { d = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('prakash-device-id', d); } return d; } catch (e) { return 'd-x'; } }
+const lsGet = k => { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } };
+
+/* ---------- what is saved for this workspace: the journal text is left out once the journal is encrypted ---------- */
+function stripJournal(s) {
+  const o = Object.assign({}, s);
+  o.witness = Object.assign({}, s.witness, { entries: [], readings: [] }); o.moments = []; o.weekNotes = {};
+  o.talks = Object.assign({}, s.talks, { notes: {} }); o.remember = Object.assign({}, s.remember, { waitNote: '' });
+  o.todayOnly = s.todayOnly ? Object.assign({}, s.todayOnly, { line: '' }) : s.todayOnly;
+  o.days = {}; for (const k in s.days) { const d = s.days[k]; o.days[k] = d && Array.isArray(d.gratitude) && d.gratitude.some(x => x) ? Object.assign({}, d, { gratitude: ['', '', ''] }) : d; }
+  return o;
+}
+const persistView = s => journalOn() ? stripJournal(s) : s;
+function wsGuardOk() { try { return (localStorage.getItem(WS_KEY) || 'guest') === WSID; } catch (e) { return true; } }
+
+/* ---------- records the sync engine works with ---------- */
+const dayIsBlank = d => JSON.stringify(Object.assign({}, d, { gratitude: ['', '', ''] })) === JSON.stringify(emptyDay());
+function plainRecords() {
+  const m = new Map(), add = (id, type, obj) => m.set(id, { type, obj });
+  Object.keys(S.days).forEach(k => { const d = S.days[k]; if (!d || dayIsBlank(d)) return; add('day:' + k, 'day', Object.assign({}, d, { gratitude: ['', '', ''] })); });
+  S.weights.forEach(w => w && w.date && add('weight:' + w.date, 'weight', w)); S.waists.forEach(w => w && w.date && add('waist:' + w.date, 'waist', w));
+  S.bloodPressures.forEach(x => x && add('bp:' + (x.id || idHash(JSON.stringify(x))), 'bp', x));
+  S.workouts.forEach(x => x && add('workout:' + (x.id || idHash(JSON.stringify(x))), 'workout', x));
+  S.meditations.forEach(x => x && add('meditation:' + (x.id || idHash(JSON.stringify(x))), 'meditation', x));
+  const pr = {}; PROFILE_SYNC.forEach(k => { if (S.profile[k] !== undefined) pr[k] = S.profile[k]; }); add('profile', 'profile', pr);
+  add('talksheard', 'talksheard', S.talks.heard || {});
+  return m;
+}
+function journalRecords() {
+  const m = new Map(), add = (id, type, obj) => m.set(id, { type, obj });
+  S.witness.entries.forEach(e => e && e.id && add('entry:' + e.id, 'entry', e)); S.witness.readings.forEach(r => r && r.id && add('reading:' + r.id, 'reading', r));
+  (S.moments || []).forEach(x => x && x.id && add('moment:' + x.id, 'moment', x));
+  Object.keys(S.days).forEach(k => { const g = S.days[k] && S.days[k].gratitude; if (Array.isArray(g) && g.some(x => String(x || '').trim())) add('gratitude:' + k, 'gratitude', g); });
+  Object.entries(S.weekNotes || {}).forEach(([wk, v]) => v && add('weeknote:' + wk, 'weeknote', v));
+  Object.entries(S.talks.notes || {}).forEach(([url, v]) => v && add('talknote:' + idHash(url), 'talknote', { url, note: v }));
+  if (S.remember && String(S.remember.waitNote || '').trim()) add('waitnote', 'waitnote', S.remember.waitNote);
+  return m;
+}
+const splitId = id => { const i = id.indexOf(':'); return i < 0 ? [id, ''] : [id.slice(0, i), id.slice(i + 1)]; };
+const upsert = (arr, test, v) => { const ix = arr.findIndex(test); if (!v) { if (ix >= 0) arr.splice(ix, 1); } else if (ix >= 0) arr[ix] = v.obj; else arr.push(v.obj); };
+function applyPlain(id, v) {
+  const [kind, key] = splitId(id);
+  if (kind === 'day') { if (!v) { delete S.days[key]; return; } const old = S.days[key], g = old && Array.isArray(old.gratitude) ? old.gratitude : ['', '', '']; S.days[key] = Object.assign(emptyDay(), v.obj, { gratitude: g }); }
+  else if (kind === 'weight') { upsert(S.weights, x => x.date === key, v); S.weights.sort((a, b) => a.date < b.date ? -1 : 1); }
+  else if (kind === 'waist') { upsert(S.waists, x => x.date === key, v); S.waists.sort((a, b) => a.date < b.date ? -1 : 1); }
+  else if (kind === 'bp') upsert(S.bloodPressures, x => (x.id || idHash(JSON.stringify(x))) === key, v);
+  else if (kind === 'workout') upsert(S.workouts, x => (x.id || idHash(JSON.stringify(x))) === key, v);
+  else if (kind === 'meditation') upsert(S.meditations, x => (x.id || idHash(JSON.stringify(x))) === key, v);
+  else if (kind === 'profile' && v) PROFILE_SYNC.forEach(k => { if (k in v.obj) S.profile[k] = v.obj[k]; });
+  else if (kind === 'talksheard' && v) S.talks.heard = Object.assign({}, v.obj);
+}
+function applyJournal(id, v) {
+  const [kind, key] = splitId(id);
+  if (kind === 'entry') { upsert(S.witness.entries, x => x.id === key, v); S.witness.entries.sort((a, b) => String(a.created) < String(b.created) ? 1 : -1); }
+  else if (kind === 'reading') { upsert(S.witness.readings, x => x.id === key, v); S.witness.readings.sort((a, b) => String(a.created) < String(b.created) ? 1 : -1); }
+  else if (kind === 'moment') { if (!Array.isArray(S.moments)) S.moments = []; upsert(S.moments, x => x.id === key, v); S.moments.sort((a, b) => a.ts < b.ts ? 1 : -1); }
+  else if (kind === 'gratitude') { if (!v) { if (S.days[key]) S.days[key].gratitude = ['', '', '']; } else { day(key).gratitude = v.obj; } }
+  else if (kind === 'weeknote') { if (v) weekNotes()[key] = v.obj; else delete weekNotes()[key]; }
+  else if (kind === 'talknote') { if (v) S.talks.notes[v.obj.url] = v.obj.note; else { const u = Object.keys(S.talks.notes).find(x => idHash(x) === key); if (u) delete S.talks.notes[u]; } }
+  else if (kind === 'waitnote') S.remember.waitNote = v ? v.obj : '';
+}
+
+/* ---------- the journal draft: a half-written entry is sealed too once the journal is encrypted ---------- */
+function jdraftGet() { if (journalOn()) return jdMem; try { return JSON.parse(localStorage.getItem(JOURNAL_DRAFT_KEY) || 'null'); } catch (e) { return null; } }
+function jdraftSet(o) {
+  if (!journalOn()) { try { localStorage.setItem(JOURNAL_DRAFT_KEY, JSON.stringify(o)); } catch (e) {} return; }
+  jdMem = o; clearTimeout(jdTimer); jdTimer = setTimeout(async () => { try { if (!KEYREF) return; const [C, P] = await Promise.all([sMod('crypto'), sMod('account')]); const b = await C.encryptRecord(KEYREF.key, ACCT.uid, 'draft', ACCT.keyId, o); await P.putDraft(ACCT.uid, b); } catch (e) {} }, 700);
+}
+function jdraftDel() { jdMem = null; try { localStorage.removeItem(JOURNAL_DRAFT_KEY); } catch (e) {} if (journalOn() && ACCT) sMod('account').then(P => P.delDraft(ACCT.uid)).catch(() => {}); }
+
+/* ---------- local encrypted copy of the journal (account workspace) ---------- */
+async function persistJournalLocal() {
+  if (!journalOn() || !jReady || !KEYREF) return;
+  const [C, P] = await Promise.all([sMod('crypto'), sMod('account')]), cur = journalRecords(), seen = new Set();
+  for (const [id, { type, obj }] of cur) { seen.add(id); const f = fpJ(type, obj); if (localFp.get(id) === f) continue; const box = await C.encryptRecord(KEYREF.key, ACCT.uid, id, ACCT.keyId, { type, obj }); box.keyId = ACCT.keyId; await P.putJournal(ACCT.uid, id, box); localFp.set(id, f); }
+  for (const id of [...localFp.keys()]) if (!seen.has(id)) { await P.delJournal(ACCT.uid, id); localFp.delete(id); }
+}
+async function hydrateJournal() {
+  const [C, P] = await Promise.all([sMod('crypto'), sMod('account')]), rows = await P.allJournal(ACCT.uid); let bad = 0;
+  S.witness.entries = []; S.witness.readings = []; S.moments = []; S.weekNotes = {}; S.talks.notes = {}; S.remember.waitNote = ''; Object.values(S.days).forEach(d => { if (d) d.gratitude = ['', '', '']; });
+  for (const r of rows) { try { const o = await C.decryptRecord(KEYREF.key, ACCT.uid, r.id, r.box.keyId || ACCT.keyId, r.box); applyJournal(r.id, { type: o.type, obj: o.obj }); localFp.set(r.id, fpJ(o.type, o.obj)); } catch (e) { bad++; } }
+  try { const d = await P.getDraft(ACCT.uid); if (d) jdMem = await C.decryptRecord(KEYREF.key, ACCT.uid, 'draft', ACCT.keyId, d); } catch (e) {}
+  const line = S.witness.entries.find(e => e.kind === 'The day’s last line' && validDate(e.created) && keyOf(new Date(e.created)) === todayKey()); if (line) T().line = line.direct;
+  jReady = true; ACCT.badRecords = bad; render();
+}
+
+/* ---------- the sync engine, wired to this app ---------- */
+const syncStateKey = () => 'prakash-sync-state-' + ACCT.uid, syncQueueKey = () => 'prakash-sync-q-' + ACCT.uid;
+function acquireLeader() {
+  const k = 'prakash-sync-lock-' + ACCT.uid, v = lsGet(k); if (v && v.tab !== TABID && Date.now() - v.ts < 20000) return false;
+  lsSet(k, { tab: TABID, ts: Date.now() }); clearInterval(acquireLeader.t); acquireLeader.t = setInterval(() => { const c = lsGet(k); if (c && c.tab !== TABID && Date.now() - c.ts < 20000) { stopEngine(); return; } lsSet(k, { tab: TABID, ts: Date.now() }); }, 5000); return true;
+}
+function stopEngine() { try { if (ENG) ENG.stop(); } catch (e) {} ENG = null; clearInterval(acquireLeader.t); SYNCSTAT = { state: 'off', pending: 0 }; }
+async function startEngine() {
+  if (!ACCT || !ACCT.adopted || ACCT.syncOn === false || ENG || isNativeApp2()) return;
+  if (!acquireLeader()) { SYNCSTAT = { state: 'othertab', pending: 0 }; acctRefresh(); return; }
+  try {
+    const [A, SY, C] = await Promise.all([sMod('auth'), sMod('sync'), sMod('crypto')]); AUTHM = A; await A.warm();
+    const u = await new Promise(res => { const un = A.onUser(x => { try { un(); } catch (e) {} res(x); }); });
+    if (!u || u.uid !== ACCT.uid) { SYNCSTAT = { state: 'signin', pending: 0 }; acctRefresh(); return; }
+    FBU = u;
+    const io = A.makeIo(ACCT.uid);
+    const enc = { ready: () => KEYREF && jReady && journalOn() ? { keyId: ACCT.keyId } : null, seal: (id, o) => C.encryptRecord(KEYREF.key, ACCT.uid, id, ACCT.keyId, o), open: (id, keyId, box) => { if (keyId !== ACCT.keyId) return Promise.reject(Error('key')); return C.decryptRecord(KEYREF.key, ACCT.uid, id, keyId, box); } };
+    ENG = SY.createEngine({ uid: ACCT.uid, deviceId: deviceId(), io, enc,
+      adapter: { plainReady: () => true, journalReady: () => journalOn() && jReady, plain: plainRecords, journal: journalRecords, applyPlain, applyJournal, after: afterRemote },
+      state: { load: () => lsGet(syncStateKey()), save: s => lsSet(syncStateKey(), s) }, queue: { load: () => lsGet(syncQueueKey()), save: q => lsSet(syncQueueKey(), q) },
+      onStatus: s => { SYNCSTAT = s; acctRefresh(); } });
+    const first = !ACCT.firstSyncDone; await ENG.start({ adopt: first }); if (first) { ACCT.firstSyncDone = true; saveAcct(); }
+  } catch (e) { ENG = null; SYNCSTAT = { state: 'offline', pending: 0, error: { kind: 'network' } }; acctRefresh(); }
+}
+function afterRemote() {
+  clearTimeout(afterRemote.t); afterRemote.t = setTimeout(() => { saveNow(); const a = document.activeElement; if (!a || !/INPUT|TEXTAREA|SELECT/.test(a.tagName)) render(); }, 150);
+}
+window.addEventListener('online', () => { if (ENG) ENG.online(); else startEngine(); });
+window.addEventListener('offline', () => { if (ENG) ENG.offline(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && ENG) ENG.scan(); });
+window.addEventListener('storage', e => { if (e.key === WS_KEY && (e.newValue || 'guest') !== WSID) location.reload(); });
+/* called after every save of the workspace */
+const PACCT = { afterSave() { if (journalOn()) persistJournalLocal().catch(() => {}); if (ENG) ENG.scanSoon(); } };
+
+/* ---------- boot: an account workspace opens from this phone, with no network ---------- */
+async function acctBoot() {
+  if (!ACCT || WSID === 'guest') return;
+  if (journalOn()) {
+    try { const P = await sMod('account'), k = await P.getKey(ACCT.uid); if (k && k.key) { KEYREF = { key: k.key }; await hydrateJournal(); } else render(); } catch (e) { render(); }
+  }
+  startEngine();
+}
+
+/* ---------- Account and sync screen ---------- */
+async function acctWarm() {
+  if (isNativeApp2() || FBLOAD) return FBLOAD; CFG = CFG || 'checking';
+  FBLOAD = (async () => {
+    try { const A = await sMod('auth'); const c = await A.configState(); if (!c.ok) { CFG = 'none'; acctRefresh(); return; } AUTHM = A; await A.warm(); CFG = 'ok';
+      A.onUser(u => { FBU = u; if (u && ACCT && u.uid === ACCT.uid && !ENG) startEngine(); if (u && !ACCT) { const m = acctMeta(u.uid); if (m && m.adopted) { switchToAccount(u.uid); return; } } acctRefresh(); });
+    } catch (e) { CFG = 'offline'; FBLOAD = null; }
+    acctRefresh();
+  })(); return FBLOAD;
+}
+function acctRefresh() { if (tab === 'you' && view.you === 'acct' && !document.querySelector('.sheet')) { const a = document.activeElement; if (a && /TEXTAREA|INPUT/.test(a.tagName)) return; render(); } else if (tab === 'you' && view.you === 'home') render(); }
+function acctRowSummary() {
+  if (isNativeApp2()) return 'Not in the Android app yet';
+  if (!ACCT || !ACCT.adopted) return 'Optional. Your records stay on this phone';
+  const s = SYNCSTAT.state; return ACCT.email + ' · ' + (journalLocked() ? 'journal locked' : s === 'idle' ? 'in sync' : s === 'syncing' ? 'syncing' : s === 'offline' ? 'offline, saved here' : s === 'error' ? 'needs attention' : s === 'othertab' ? 'syncing in another tab' : s === 'signin' ? 'sign in again' : 'sync off');
+}
+const agoText = ms => { if (!ms) return 'not yet'; const m = Math.round((Date.now() - ms) / 60000); return m < 1 ? 'just now' : m < 60 ? m + ' min ago' : m < 1440 ? Math.round(m / 60) + ' h ago' : fmtDay(keyOf(new Date(ms))); };
+const ERR_TEXT = { rules: 'Sync was refused. Check that the Firestore rules in firestore.rules are published.', quota: 'The free daily limit was reached. Sync pauses and your records stay safe on this phone. It continues when the limit resets.', auth: 'Sign in again to continue syncing.', network: 'No connection just now. Everything is saved on this phone and will be sent when you are online.', toolarge: 'One record is too large to sync. It stays on this phone.', decrypt: 'Some journal records could not be opened with this key. Nothing was changed in your account.', massdelete: 'Many records are missing on this phone. Nothing has been sent. Check you are on the right account, then choose Send these deletions or Retry.', other: 'Sync hit a problem. Your records are safe on this phone.' };
+function acctHtml() {
+  acctWarm();
+  const back = backBar('You', 'you-home'), head = '<h1>Account and sync</h1>';
+  if (isNativeApp2()) return `<div class="stack">${back}${head}<section class="card stack"><p>Sync is part of the web version of Prakash. It is not in the Android app yet.</p><p class="small muted">Everything you record in this app is saved on this phone, and your backup works as before.</p></section></div>`;
+  const cover = `<section class="card stack" style="gap:8px"><h2>What sync does</h2><p class="small">${esc(SYNC_COVERS.enc)}</p><p class="small">${esc(SYNC_COVERS.plain)}</p><p class="small">${esc(SYNC_COVERS.local)}</p><p class="tiny">Google handles the sign-in and stores the synced records. Sync is not a backup: a delete on one device is a delete on all of them. Keep downloading backups.</p></section>`;
+  if (CFG === 'none') return `<div class="stack">${back}${head}<section class="card stack"><p>Sync is not set up in this copy of Prakash. Everything works on this phone.</p><p class="small muted">Setting it up needs a Firebase project and its web configuration. The steps are in SYNC-README.md.</p></section>${cover}</div>`;
+  if (CFG === 'offline') return `<div class="stack">${back}${head}<section class="card stack"><p>Sync could not start because there is no connection, or the sign-in service could not be reached. Everything works on this phone.</p></section>${cover}</div>`;
+  if (CFG !== 'ok') return `<div class="stack">${back}${head}<p class="muted">Getting ready…</p></div>`;
+  if (!ACCT || !ACCT.adopted) {
+    if (!FBU) return `<div class="stack">${back}${head}<section class="card stack"><p>Optional. Sign in with Google to keep the same records on more than one device. Prakash works fully without it.</p><button class="btn primary big" data-a="acct-signin">Sign in with Google</button>${acctUi.err ? `<p class="small">${esc(acctUi.err)}</p>` : ''}<p class="tiny">If a sign-in window does not open, open Prakash in your normal browser (Chrome or Safari) and try there.</p></section>${cover}</div>`;
+    const n = recordDayCount();
+    return `<div class="stack">${back}${head}<section class="card stack"><p>Signed in as <strong>${esc(FBU.email)}</strong>.</p><p class="small">Use this account and sync these records? The ${wPlural(n, 'day')} with a record on this phone move into this account’s own workspace on this phone. If the account already holds records from another device, they are merged; where the same record differs, the cloud version is used and this phone’s version is kept aside for you to see.</p><button class="btn primary big" data-a="acct-adopt">Use this account and sync these records</button><button class="btn" data-a="acct-local">Keep this phone local only</button></section>${cover}</div>`;
+  }
+  const s = SYNCSTAT, e = s.error ? ERR_TEXT[s.error.kind] || ERR_TEXT.other : '', lost = ENG ? ENG.lost().length : 0;
+  const status = `<section class="card stack" style="gap:6px"><div class="between"><strong>${esc(ACCT.email)}</strong><span class="tiny">${acctRowSummary().replace(ACCT.email + ' · ', '')}</span></div>
+    <p class="small" style="margin:0">Last confirmed sync: ${agoText(s.lastSync)} · ${s.pending ? wPlural(s.pending, 'change') + ' waiting' : 'nothing waiting'}</p>${e ? `<p class="small" style="margin:0">${esc(e)}</p>` : ''}
+    <div class="btns"><button class="btn" data-a="acct-retry">Retry now</button>${s.error && s.error.kind === 'massdelete' ? '<button class="btn danger" data-a="acct-mass">Send these deletions</button>' : ''}<button class="btn" data-a="acct-toggle">${ACCT.syncOn === false ? 'Turn sync on' : 'Turn sync off'}</button></div>
+    ${lost ? `<p class="tiny" style="margin:0">${wPlural(lost, 'record')} on this phone differed from the cloud on the first sync. The cloud version was used. This phone’s version is kept aside, not shown in the app.</p>` : ''}${s.state === 'othertab' ? '<p class="tiny" style="margin:0">Syncing is running in another tab of Prakash.</p>' : ''}${s.state === 'signin' ? '<button class="btn primary" data-a="acct-signin">Sign in again to sync</button>' : ''}</section>`;
+  let jr;
+  if (acctUi.busy) jr = `<section class="card stack"><p>${esc(acctUi.busy)}</p><p class="tiny">This takes a few seconds. Keep this page open.</p></section>`;
+  else if (acctUi.step === 'jphrase') jr = jphraseHtml();
+  else if (acctUi.step === 'jconfirm') jr = jconfirmHtml();
+  else if (acctUi.step === 'junlock' || journalLocked()) jr = junlockHtml();
+  else if (journalOn()) jr = `<section class="card stack"><h2>Journal</h2><p class="small">Encrypted on this phone before it syncs. ${ACCT.keyPersist ? 'It opens by itself on this phone, even offline.' : 'This browser cannot keep the key, so you will enter the recovery phrase each time you open Prakash.'}</p><p class="tiny">Earlier plain backups you downloaded may contain readable journal text.</p></section>`;
+  else jr = `<section class="card stack"><h2>Journal</h2><p class="small">Journal sync is off. Your journal stays on this phone, readable here and not sent anywhere. To sync it, Prakash makes a key on this phone and gives you 12 words to keep.</p><button class="btn primary" data-a="acct-jstart">Turn on encrypted journal sync</button></section>`;
+  return `<div class="stack">${back}${head}${status}${jr}${cover}<section class="card stack"><button class="btn" data-a="acct-signout">Sign out</button><p class="tiny">Signing out returns this phone to a separate local workspace. Your account’s records stay on this phone, hidden, until you sign in with the same account again. Signing out does not remove every trace from this browser.</p></section></div>`;
+}
+const notice = () => acctUi.msg ? `<p class="small" role="status">${esc(acctUi.msg)}</p>` : '';
+function jphraseHtml() {
+  const w = (acctUi.phrase || '').split(' ');
+  return `<section class="card stack"><h2>Your 12 recovery words</h2><p class="small">Write them on paper, in this order, and keep them private. They are the only way to open your encrypted journal on a new device. If you lose every device and these words, the journal cannot be recovered, and Google cannot help.</p>
+  <ol class="small" style="columns:2;margin:0;padding-left:26px">${w.map(x => `<li style="padding:2px 0"><strong>${esc(x)}</strong></li>`).join('')}</ol>
+  <p class="tiny">Prakash does not save these words anywhere and does not copy them for you.</p>${notice()}
+  <div class="btns"><button class="btn primary" data-a="acct-jwritten">I have written them down</button><button class="btn" data-a="acct-jcancel">Cancel</button></div></section>`;
+}
+function jconfirmHtml() {
+  return `<section class="card stack"><h2>Check you have them</h2><p class="small">Type these words from your paper.</p>${acctUi.pos.map(p => `<div><label class="lab" for="ac-w${p}">Word ${p + 1}</label><input class="input" id="ac-w${p}" autocomplete="off" autocapitalize="none" spellcheck="false"></div>`).join('')}${notice()}
+  <div class="btns"><button class="btn primary" data-a="acct-jconfirm">Turn on</button><button class="btn" data-a="acct-jback">Show the words again</button></div></section>`;
+}
+function junlockHtml() {
+  return `<section class="card stack"><h2>${journalLocked() ? 'Journal locked' : 'Open your encrypted journal'}</h2><p class="small">Enter your 12 recovery words, in order, separated by spaces.</p><textarea class="input" id="ac-phrase" rows="3" autocomplete="off" autocapitalize="none" spellcheck="false"></textarea>${notice()}<div class="btns"><button class="btn primary" data-a="acct-junlock">Open journal</button>${acctUi.step === 'junlock' && !journalLocked() ? '<button class="btn" data-a="acct-jcancel">Cancel</button>' : ''}</div><p class="tiny">Nothing is changed if the words are wrong.</p></section>`;
+}
+const lockedCardHtml = () => `<section class="card stack"><h2>Your journal is locked</h2><p class="small">Open it with your recovery words in You, Account and sync. Everything else works as usual.</p><button class="btn primary" data-a="you" data-v="acct">Open Account and sync</button></section>`;
+
+on('acct-signin', () => {
+  if (!AUTHM || !AUTHM.ready()) { toast('Getting ready. Tap again in a moment.'); acctWarm(); return; }
+  acctUi.err = '';
+  let p; try { p = AUTHM.signIn(); } catch (e) { acctUi.err = 'Sign-in could not start.'; acctRefresh(); return; }
+  p.then(() => { acctRefresh(); }).catch(e => { const m = AUTHM.plainError(e); if (!m.quiet) acctUi.err = m.text; acctRefresh(); });
+});
+on('acct-local', async () => { try { await AUTHM.signOutUser(); } catch (e) {} FBU = null; acctRefresh(); });
+on('acct-adopt', async () => {
+  if (!FBU) return; const uid = FBU.uid, email = FBU.email; acctUi.busy = 'Moving your records into this account…'; acctRefresh();
+  try {
+    saveNow();
+    S.witness.entries.forEach(e => { if (e && !e.id) e.id = uid2(); }); S.witness.readings.forEach(r => { if (r && !r.id) r.id = uid2(); });
+    const full = JSON.stringify(S); localStorage.setItem(wsKey(uid), full); if (localStorage.getItem(wsKey(uid)) !== full) throw Error('verify');
+    const meta = { uid, email, adopted: true, syncOn: true, journalOn: false, createdAt: Date.now() }; lsSet(ACCT_PREFIX + uid, meta);
+    const fresh = defaults(); fresh.profile.setupDone = true; fresh.profile.onboardedV = 1; localStorage.setItem(KEY, JSON.stringify(fresh));   // the old plain copy now lives only in the account workspace
+    localStorage.setItem(WS_KEY, uid); WSID = uid; ACCT = meta;
+  } catch (e) { acctUi.busy = ''; acctUi.err = 'That did not complete, so nothing was moved.'; acctRefresh(); return; }
+  acctUi.busy = ''; render(); toast('This phone now uses your account workspace.'); startEngine();
+});
+const uid2 = () => uid();
+on('acct-retry', () => { if (ENG) ENG.retry(); else startEngine(); });
+on('acct-mass', () => { if (ENG) ENG.confirmMass(); });
+on('acct-toggle', () => { ACCT.syncOn = ACCT.syncOn === false; saveAcct(); if (ACCT.syncOn === false) stopEngine(); else startEngine(); acctRefresh(); });
+on('acct-signout', () => confirmSheet('Sign out?', 'This phone goes back to a separate local workspace. Your account records stay hidden on this phone until you sign in again. Anything not yet synced stays queued here.', 'Sign out', async () => {
+  try { if (ENG) { await Promise.race([ENG.flush(), new Promise(r => setTimeout(r, 3000))]); } } catch (e) {}
+  saveNow(); stopEngine(); try { clearInterval(acquireLeader.t); await AUTHM.signOutUser(); } catch (e) {}
+  KEYREF = null; jReady = false; jdMem = null; localFp = new Map(); FBU = null; ACCT = null; WSID = 'guest'; try { localStorage.setItem(WS_KEY, 'guest'); } catch (e) {}
+  S = load(); view.you = 'home'; acctUi = { step: 'home', phrase: null, pos: [], busy: '', msg: '', err: '' }; render(); toast('Signed out. This is a separate local workspace.');
+}));
+async function switchToAccount(uid) {
+  if (WSID === uid || !acctMeta(uid)) return; saveNow(); WSID = uid; try { localStorage.setItem(WS_KEY, uid); } catch (e) {} ACCT = acctMeta(uid); S = load(); jReady = false; KEYREF = null; localFp = new Map(); render(); await acctBoot();
+}
+
+/* ---------- turning the encrypted journal on ---------- */
+on('acct-jstart', async () => {
+  acctUi.err = ''; acctUi.msg = ''; acctUi.busy = 'Checking your account…'; acctRefresh();
+  try {
+    const A = await sMod('auth'), docs = await A.makeIo(ACCT.uid).keyDocs(); acctUi.busy = '';
+    if (docs.length) { ACCT.keyDoc = { v: docs[0].v, keyId: docs[0].keyId, kdf: docs[0].kdf, iv: docs[0].iv, wrapped: docs[0].wrapped }; saveAcct(); acctUi.step = 'junlock'; acctUi.msg = 'This account already has an encrypted journal. Enter its recovery words to open it here.'; }
+    else { const C = await sMod('crypto'); acctUi.phrase = await C.newPhrase(); acctUi.step = 'jphrase'; acctUi.msg = ''; }
+  } catch (e) { acctUi.busy = ''; acctUi.msg = 'No connection just now. Nothing was changed. Try again when you are online.'; }
+  acctRefresh();
+});
+on('acct-jcancel', () => { acctUi = Object.assign(acctUi, { step: 'home', phrase: null, pos: [], busy: '', msg: '' }); acctRefresh(); });
+on('acct-jback', () => { acctUi.step = 'jphrase'; acctUi.msg = ''; acctRefresh(); });
+on('acct-jwritten', () => { const pick = []; while (pick.length < 3) { const r = crypto.getRandomValues(new Uint8Array(1))[0] % 12; if (!pick.includes(r)) pick.push(r); } acctUi.pos = pick.sort((a, b) => a - b); acctUi.step = 'jconfirm'; acctUi.msg = ''; acctRefresh(); });
+on('acct-jconfirm', async () => {
+  const w = (acctUi.phrase || '').split(' '); const ok = acctUi.pos.every(p => ((($('#ac-w' + p) || {}).value || '').trim().toLowerCase()) === w[p]);
+  if (!ok) { acctUi.msg = 'Those words do not match. Check your paper, or choose Show the words again.'; acctRefresh(); return; }
+  acctUi.busy = 'Making your key…'; acctRefresh();
+  try {
+    const [C, A] = await Promise.all([sMod('crypto'), sMod('auth')]), raw = C.newDataKeyBytes(), doc = await C.wrapDataKey(acctUi.phrase, ACCT.uid, 'k1', raw);
+    const r = await A.makeIo(ACCT.uid).createKeyOnce('k1', doc);
+    if (r === 'exists') { raw.fill(0); acctUi.busy = ''; acctUi.phrase = null; acctUi.step = 'junlock'; acctUi.msg = 'An encrypted journal already exists on this account. Enter its recovery words instead. Nothing was replaced.'; acctRefresh(); return; }
+    const key = await C.importDataKey(raw); raw.fill(0); acctUi.phrase = null;
+    await enableJournal(key, 'k1', { v: doc.v, keyId: doc.keyId, kdf: doc.kdf, iv: doc.iv, wrapped: doc.wrapped });
+  } catch (e) { acctUi.busy = ''; acctUi.step = 'home'; acctUi.phrase = null; acctUi.msg = e && e.message === 'verify' ? 'The check of your encrypted copy failed, so nothing was changed.' : 'That did not finish, and your journal is exactly as it was. You can try again.'; acctRefresh(); }
+});
+on('acct-junlock', async () => {
+  const text = (($('#ac-phrase') || {}).value || ''); acctUi.busy = 'Opening your journal…'; acctUi.msg = ''; acctRefresh();
+  try {
+    const C = await sMod('crypto'), chk = await C.checkPhrase(text);
+    if (!chk.ok) { acctUi.busy = ''; acctUi.msg = chk.reason === 'length' ? 'The recovery phrase has 12 words.' : chk.reason === 'word' ? 'One of the words is not on the list. Check the spelling.' : 'Those 12 words do not add up. Check the order and spelling.'; acctRefresh(); return; }
+    let doc = ACCT.keyDoc; if (!doc) { const A = await sMod('auth'), d = await A.makeIo(ACCT.uid).keyDocs(); if (!d.length) { acctUi.busy = ''; acctUi.msg = 'No encrypted journal was found on this account.'; acctRefresh(); return; } doc = { v: d[0].v, keyId: d[0].keyId, kdf: d[0].kdf, iv: d[0].iv, wrapped: d[0].wrapped }; ACCT.keyDoc = doc; saveAcct(); }
+    let key; try { key = await C.unwrapDataKey(chk.phrase, ACCT.uid, doc); } catch (e) { acctUi.busy = ''; acctUi.msg = e && e.message === 'wrong-phrase' ? 'Those words did not open it. Nothing was changed.' : 'The key could not be read. Nothing was changed.'; acctRefresh(); return; }
+    if (journalOn()) { KEYREF = { key }; try { const P = await sMod('account'); if (await P.keyPersistenceWorks()) await P.putKey(ACCT.uid, key, ACCT.keyId); } catch (e) {} await hydrateJournal(); if (ENG) await ENG.unlocked(); acctUi.step = 'home'; acctUi.busy = ''; toast('Journal open.'); acctRefresh(); }
+    else { await enableJournal(key, doc.keyId, doc); }
+  } catch (e) { acctUi.busy = ''; acctUi.msg = 'That did not finish. Nothing was changed.'; acctRefresh(); }
+});
+/* encrypt a copy, check it opens and matches, and only then stop saving the readable journal text on this phone */
+async function enableJournal(key, keyId, keyDoc) {
+  const [C, P] = await Promise.all([sMod('crypto'), sMod('account')]); acctUi.busy = 'Encrypting your journal on this phone…'; acctRefresh();
+  ACCT.migrating = true; saveAcct();
+  S.witness.entries.forEach(e => { if (e && !e.id) e.id = uid2(); }); S.witness.readings.forEach(r => { if (r && !r.id) r.id = uid2(); });
+  const recs = journalRecords(), staged = [];
+  try {
+    for (const [id, { type, obj }] of recs) { const box = await C.encryptRecord(key, ACCT.uid, id, keyId, { type, obj }); box.keyId = keyId; await P.putJournal(ACCT.uid, id, box); staged.push([id, box, type, obj]); }
+    for (const [id, box, type, obj] of staged) { const back = await C.decryptRecord(key, ACCT.uid, id, keyId, box); if (back.type !== type || JSON.stringify(back.obj) !== JSON.stringify(obj)) throw Error('verify'); }
+  } catch (e) { for (const s of staged) await P.delJournal(ACCT.uid, s[0]).catch(() => {}); ACCT.migrating = false; saveAcct(); throw e; }
+  let persist = false; try { persist = await P.keyPersistenceWorks(); if (persist) await P.putKey(ACCT.uid, key, keyId); } catch (e) { persist = false; }
+  try { const d = JSON.parse(localStorage.getItem(JOURNAL_DRAFT_KEY) || 'null'); if (d) { jdMem = d; const b = await C.encryptRecord(key, ACCT.uid, 'draft', keyId, d); await P.putDraft(ACCT.uid, b); } } catch (e) {}
+  KEYREF = { key }; localFp = new Map(staged.map(s => [s[0], fpJ(s[2], s[3])]));
+  ACCT.journalOn = true; ACCT.keyId = keyId; ACCT.keyDoc = keyDoc; ACCT.keyPersist = persist; ACCT.migrating = false; saveAcct(); jReady = true;
+  saveNow();   // from here the saved copy no longer holds the journal text
+  try { localStorage.removeItem(JOURNAL_DRAFT_KEY); } catch (e) {}
+  acctUi = { step: 'home', phrase: null, pos: [], busy: '', msg: '', err: '' }; render(); toast('Encrypted journal sync is on.');
+  if (ENG) await ENG.unlocked(); else startEngine();
+}
+/* an interrupted setup leaves the readable journal exactly as it was */
+if (ACCT && ACCT.migrating && !ACCT.journalOn) { ACCT.migrating = false; saveAcct(); }
+
+acctHook = PACCT;
 /* ---------- setup: one optional step ---------- */
 function lookStepHtml() {
   const p = S.profile, goals = p.goals || [];
@@ -2141,7 +2461,7 @@ function energyFold(k) {
   } catch (err) { return inner0; }
 }
 /* You: the same rows, in clear groups. A row with an unknown name lands in the last group. */
-const YOU_GROUPS = [['About you', ['whole', 'fort', 'goals', 'body', 'mirror']], ['Your data', ['backup', 'health']], ['Prakash', ['settings', 'about']]];
+const YOU_GROUPS = [['About you', ['whole', 'fort', 'goals', 'body', 'mirror']], ['Your data', ['backup', 'acct', 'health']], ['Prakash', ['settings', 'about']]];
 function youGroupRows(rows) {
   const by = {}, used = {}; rows.forEach(r => { by[r[0]] = r; });
   const row = r => `<button class="navrow" data-a="you" data-v="${r[0]}"><span>${esc(r[1])}<small>${esc(r[2])}</small></span></button>`;
@@ -2156,7 +2476,7 @@ function youGroupRows(rows) {
 }
 /* Practice: one plain line saying what each section is for. */
 const PRACTICE_CAPTIONS = { sit: 'Timed meditations, or sit with no goal.', listen: 'Osho’s talks, by theme or by series.', write: 'Your journal and moments. What you type stays on this phone. If you speak into a box, your phone’s speech service may process the audio.' };
-function practiceCaption(v) { return PRACTICE_CAPTIONS[v] ? `<p class="tiny" style="margin:2px 2px 0">${PRACTICE_CAPTIONS[v]}</p>` : ''; }
+function practiceCaption(v) { if (v === 'write' && journalOn()) return '<p class="tiny" style="margin:2px 2px 0">Your journal and moments are encrypted on this phone before they sync. If you speak into a box, your phone’s speech service may process the audio.</p>'; return PRACTICE_CAPTIONS[v] ? `<p class="tiny" style="margin:2px 2px 0">${PRACTICE_CAPTIONS[v]}</p>` : ''; }
 R.today = function () {
   const k = todayKey(), d = day(k), t = totals(d), q = QUOTES[Math.floor(Date.now() / 864e5) % QUOTES.length];
   const left = (S.profile.kcalTarget || 0) - t.kcal;
@@ -3265,10 +3585,11 @@ document.addEventListener('change', e => { if (e.target.matches && e.target.matc
 /* ---------- meal photos, kept with the diary entry on this phone ---------- */
 const mealUrls = {};
 async function mealPhotoUrl(id) { if (mealUrls[id]) return mealUrls[id]; const r = await pget(id).catch(() => null); if (!r || !r.blob) return ''; return (mealUrls[id] = URL.createObjectURL(r.blob)); }
-function fillMealPhotos(root) { $$('img[data-mealphoto]', root || document).forEach(async im => { const u = await mealPhotoUrl(im.dataset.mealphoto); if (u) im.src = u; else im.remove(); }); }
+function fillMealPhotos(root) { $$('img[data-mealphoto]', root || document).forEach(async im => { const u = await mealPhotoUrl(im.dataset.mealphoto); if (u) im.src = u; else if (ACCT && ACCT.adopted) { const s = document.createElement('span'); s.className = 'tiny'; s.textContent = 'Photo available on the original device'; im.replaceWith(s); } else im.remove(); }); }
 // photos whose diary entry is gone (after the undo has passed) are cleared from the phone
 async function tidyMealPhotos() {
   try {
+    if (WSID !== 'guest' || Object.keys(localStorage).some(k => k.indexOf(ACCT_PREFIX) === 0)) return;   // another workspace on this phone may use these photos
     const used = new Set(); Object.values(S.days).forEach(d => (d.foods || []).forEach(f => { if (f.photoId) used.add(f.photoId); }));
     const db = await pdb(); const keys = await new Promise(res => { const q = db.transaction('photos').objectStore('photos').getAllKeys(); q.onsuccess = () => res(q.result || []); q.onerror = () => res([]); });
     for (const k of keys) if (String(k).startsWith('meal-') && !used.has(k)) await pdel(k).catch(() => {});
@@ -4779,11 +5100,11 @@ const JQ_LABELS = { everyday: ['What was going on', 'Who was noticing', 'Resting
 let journalLayer = 'everyday';
 const jqs = () => JQ_SETS[journalLayer] || JQ_SETS.deep;
 const entryLabel = (e, i) => JQ_LABELS[JQ_SETS[e && e.layer] ? e.layer : 'deep'][i];
-on('j-mode', b => { journalMode = b.dataset.m; if (b.dataset.l) journalLayer = b.dataset.l; journalEdit = null; render(); window.scrollTo(0, 0); });
+on('j-mode', b => { if (journalLocked() && (b.dataset.m === 'write' || b.dataset.m === 'moments')) { toast('Your journal is locked. Open You, Account and sync.'); return; } journalMode = b.dataset.m; if (b.dataset.l) journalLayer = b.dataset.l; journalEdit = null; render(); window.scrollTo(0, 0); });
 on('j-edit', b => { journalEdit = S.witness.entries.find(e => e.id === b.dataset.id) || null; journalLayer = (journalEdit && JQ_SETS[journalEdit.layer]) ? journalEdit.layer : 'deep'; journalMode = 'write'; render(); });
 on('j-thread', b => { journalEdit = { tags: [b.dataset.t] }; journalLayer = 'deep'; journalMode = 'write'; render(); });
 on('j-del', b => { const ix = S.witness.entries.findIndex(e => e.id === b.dataset.id); confirmSheet('Delete this entry?', 'It will be gone from this phone.', 'Delete', () => { const gone = S.witness.entries.splice(ix, 1)[0]; save(); render(); undoBar('Entry deleted.', () => { S.witness.entries.splice(ix, 0, gone); save(); render(); }); }, true); });
-on('j-play', async b => { const a = await wget(b.dataset.id).catch(() => null); if (!a || !a.blob) { toast('No voice note found on this phone.'); return; } const au = new Audio(URL.createObjectURL(a.blob)); au.play().catch(() => toast('Couldn’t play the voice note.')); });
+on('j-play', async b => { const a = await wget(b.dataset.id).catch(() => null); if (!a || !a.blob) { toast(ACCT && ACCT.adopted ? 'Available on the original device.' : 'No voice note found on this phone.'); return; } const au = new Audio(URL.createObjectURL(a.blob)); au.play().catch(() => toast('Couldn’t play the voice note.')); });
 on('j-rec', async b => {
   if (voiceRec && voiceRec.state === 'recording') { voiceRec.stop(); b.textContent = 'Record a voice note'; return; }
   try { const st = await navigator.mediaDevices.getUserMedia({ audio: true }); voiceChunks = []; voiceRec = new MediaRecorder(st); voiceRec.ondataavailable = e => voiceChunks.push(e.data); voiceRec.onstop = () => { voiceDraft = new Blob(voiceChunks, { type: voiceRec.mimeType }); st.getTracks().forEach(t => t.stop()); const s = $('#j-vs'); if (s) s.textContent = 'Voice note ready.'; }; voiceRec.start(); b.textContent = 'Stop recording'; } catch (e) { const s = $('#j-vs'); if (s) s.textContent = 'The microphone isn’t available.'; }
@@ -4796,7 +5117,7 @@ on('j-save', async () => {
   const entry = { ...old, id, created: old.created || now, updated: now, kind: o.kind, direct: o.direct.trim(), story: o.story.trim(), nextStep: o.nextStep.trim(), wonder: (o.wonder || '').trim(), tags: o.tags, layer: journalLayer };
   S.witness.entries = S.witness.entries.filter(x => x.id !== id); S.witness.entries.unshift(entry);
   if (voiceDraft) { await wput(id, { blob: voiceDraft, mime: voiceDraft.type }).catch(() => {}); entry.hasVoice = true; voiceDraft = null; }
-  try { localStorage.removeItem(JOURNAL_DRAFT_KEY); } catch (e) {}
+  jdraftDel();
   save(); journalMode = 'entries'; journalEdit = null; render(); toast('Saved.');
 });
 /* speak into Write: the phone's own speech-to-text, into the box beside the microphone */
@@ -4816,8 +5137,9 @@ on('j-speak', b => {
 });
 function writeHtml() {
   const w = S.witness;
+  if (journalLocked()) return lockedCardHtml();
   if (journalMode === 'write') {
-    let e = journalEdit || {}; if (!journalEdit) { try { const d = JSON.parse(localStorage.getItem(JOURNAL_DRAFT_KEY) || 'null'); if (d) { e = d; if (JQ_SETS[d.layer]) journalLayer = d.layer; } } catch (x) {} }
+    let e = journalEdit || {}; if (!journalEdit) { try { const d = jdraftGet(); if (d) { e = d; if (JQ_SETS[d.layer]) journalLayer = d.layer; } } catch (x) {} }
     return `${backBar('Journal', 'j-home')}<p class="journal-q">Not homework. Just watching, the way you'd watch the river.</p>
     ${journalEdit && journalEdit.id ? '' : `<nav class="seg" aria-label="Which questions">${[['everyday', 'Everyday'], ['deep', 'Deeper']].map(x => `<button data-a="j-layer" data-l="${x[0]}" aria-current="${journalLayer === x[0]}" style="font-size:16px">${x[1]}</button>`).join('')}</nav>`}
     <div><label class="lab" for="j-kind">When</label><select class="input" id="j-kind">${['Free writing', 'Before meditation', 'After meditation', 'Gratitude'].map(k => `<option${e.kind === k ? ' selected' : ''}>${k}</option>`).join('')}</select></div>
@@ -4838,7 +5160,7 @@ function writeHtml() {
   ${readingCard()}
   ${gratitudeHtml()}`;
 }
-on('j-layer', b => { const o = journalCollect(); journalLayer = b.dataset.l; try { localStorage.setItem(JOURNAL_DRAFT_KEY, JSON.stringify(Object.assign(o, { layer: journalLayer }))); } catch (x) {} if (journalEdit && !journalEdit.id) journalEdit = Object.assign({}, journalEdit, o); render(); });
+on('j-layer', b => { const o = journalCollect(); journalLayer = b.dataset.l; jdraftSet(Object.assign(o, { layer: journalLayer })); if (journalEdit && !journalEdit.id) journalEdit = Object.assign({}, journalEdit, o); render(); });
 on('j-home', () => { jSpeakStop(); journalMode = 'home'; journalEdit = null; render(); });
 
 /* ---------- Remember: the Stop, anger, the bell, gratitude ---------- */
@@ -4914,11 +5236,11 @@ R.practiceAfter = function (main) {
     const g = e.target.closest('[data-grat]'); if (g) { day(todayKey()).gratitude[+g.dataset.grat] = g.value; save(); return; }
     if (e.target.id === 'st-wait') { S.remember.waitNote = e.target.value; save(); return; }
     if (e.target.id === 'stayed-text' && stayed) { stayed.draft = e.target.value; return; }
-    if (journalMode === 'write' && !journalEdit && (e.target.matches('[data-jdraft]') || e.target.matches('[data-jtag]'))) { try { localStorage.setItem(JOURNAL_DRAFT_KEY, JSON.stringify(journalCollect())); } catch (x) {} }
+    if (journalMode === 'write' && !journalEdit && (e.target.matches('[data-jdraft]') || e.target.matches('[data-jtag]'))) { jdraftSet(journalCollect()); }
   };
   main.onchange = e => {
     if (e.target.id === 'st-from' || e.target.id === 'st-to') { S.remember[e.target.id === 'st-from' ? 'from' : 'to'] = e.target.value || (e.target.id === 'st-from' ? '08:00' : '22:00'); S.remember.schedule = null; save(); }
-    if (journalMode === 'write' && !journalEdit && (e.target.matches('[data-jtag]') || e.target.id === 'j-kind')) { try { localStorage.setItem(JOURNAL_DRAFT_KEY, JSON.stringify(journalCollect())); } catch (x) {} }
+    if (journalMode === 'write' && !journalEdit && (e.target.matches('[data-jtag]') || e.target.id === 'j-kind')) { jdraftSet(journalCollect()); }
   };
 };
 /* ================= YOU ================= */
@@ -4945,6 +5267,7 @@ function youHome() {
     ['goals', 'Goals and your day', (tgt('kcalTarget') ? big(p.kcalTarget) + ' calories' : 'No calorie target yet') + (p.wake ? ' · wake ' + p.wake : '') + (p.bed ? ' · bed ' + p.bed : '')],
     ['whole', 'Whole picture', wholeRowSummary()],
     ['fort', 'Your last two weeks', fortRowSummary()],
+    ['acct', 'Account and sync', acctRowSummary()],
     ['backup', 'Backup and restore', age == null ? 'Everything lives on this phone' : 'Last backup ' + (age === 0 ? 'today' : age === 1 ? 'yesterday' : age + ' days ago')],
     ['settings', 'Settings', 'What to show, units, Gemini, meditation music'],
     ['about', 'About Prakash', 'What’s new, and a note on privacy']
@@ -5389,9 +5712,9 @@ on('bk-dl', () => { if (!backupReady) return; download(backupReady.name, backupR
 async function cryptKey(pass, salt) { const km = await crypto.subtle.importKey('raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveKey']); return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 310000 }, km, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']); }
 const b64u = bytes => { let s = ''; for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode(...bytes.subarray(i, i + 8192)); return btoa(s); };
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
-on('backup-plain', async () => { try { const o = await backupObject(); offerBackup('prakash-backup-' + todayKey() + '.json', new Blob([JSON.stringify(o)], { type: 'application/json' }), o.backup.photos ? 'It includes ' + o.backup.photos + ' photos. ' : ''); } catch (e) { toast('The backup couldn’t be made. Nothing changed.'); } });
+on('backup-plain', async () => { if (journalLocked()) { toast('Your journal is locked, so it would not be in this backup. Unlock it first.'); return; } try { const o = await backupObject(); offerBackup('prakash-backup-' + todayKey() + '.json', new Blob([JSON.stringify(o)], { type: 'application/json' }), o.backup.photos ? 'It includes ' + o.backup.photos + ' photos. ' : ''); } catch (e) { toast('The backup couldn’t be made. Nothing changed.'); } });
 on('backup-enc', () => { openSheet(`<div class="stack"><p class="muted small">At least 8 characters. Write it down: it can't be recovered.</p><div><label class="lab" for="pp1">Passphrase</label><input class="input" type="password" id="pp1" autocomplete="new-password"></div><div><label class="lab" for="pp2">Same again</label><input class="input" type="password" id="pp2" autocomplete="new-password"></div><button class="btn primary" data-a="backup-enc-go">Make encrypted backup</button></div>`, { title: 'Encrypted backup' }); });
-on('backup-enc-go', async () => { const a = $('#pp1').value, b = $('#pp2').value; if (a.length < 8) { toast('Use at least 8 characters.'); return; } if (a !== b) { toast('The two passphrases are different.'); return; } closeSheet(true); try { const o = await backupObject(), salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), key = await cryptKey(a, salt), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(o)))); offerBackup('prakash-backup-' + todayKey() + '.prakash', new Blob([JSON.stringify({ format: 'prakash-encrypted', version: 1, kdf: 'PBKDF2-SHA-256', iterations: 310000, salt: b64u(salt), iv: b64u(iv), ciphertext: b64u(c) })], { type: 'application/octet-stream' }), 'Encrypted with your passphrase. '); } catch (e) { toast('The backup couldn’t be made. Nothing changed.'); } });
+on('backup-enc-go', async () => { if (journalLocked()) { toast('Your journal is locked, so it would not be in this backup. Unlock it first.'); return; } const a = $('#pp1').value, b = $('#pp2').value; if (a.length < 8) { toast('Use at least 8 characters.'); return; } if (a !== b) { toast('The two passphrases are different.'); return; } closeSheet(true); try { const o = await backupObject(), salt = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12)), key = await cryptKey(a, salt), c = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(o)))); offerBackup('prakash-backup-' + todayKey() + '.prakash', new Blob([JSON.stringify({ format: 'prakash-encrypted', version: 1, kdf: 'PBKDF2-SHA-256', iterations: 310000, salt: b64u(salt), iv: b64u(iv), ciphertext: b64u(c) })], { type: 'application/octet-stream' }), 'Encrypted with your passphrase. '); } catch (e) { toast('The backup couldn’t be made. Nothing changed.'); } });
 let restoreCandidate = null;
 function restoreFile(f) {
   if (!f) return; const r = new FileReader();
@@ -5404,7 +5727,7 @@ on('restore-dec', async () => { try { const env = restoreCandidate.enc, key = aw
 function previewRestore(j) {
   if (!j || j.v !== 1 || !j.profile) { toast('That isn’t a Prakash backup. Nothing changed.'); return; }
   const keys = Object.keys(j.days || {}).sort(); restoreCandidate = { j };
-  openSheet(`<div class="stack"><p>${keys.length} days, from ${keys[0] ? fmtDay(keys[0]) : '-'} to ${keys.length ? fmtDay(keys[keys.length - 1]) : '-'}. ${(j.photos || []).length} photos, ${((j.witness || {}).entries || []).length} journal entries.</p><p class="muted small">Restoring replaces what's on this phone now. Download a backup first if you want to keep both.</p><button class="btn primary" data-a="restore-go">Restore this backup</button><button class="btn" data-a="sheet-close">Cancel</button></div>`, { title: 'Check before restoring' });
+  openSheet(`<div class="stack"><p>${keys.length} days, from ${keys[0] ? fmtDay(keys[0]) : '-'} to ${keys.length ? fmtDay(keys[keys.length - 1]) : '-'}. ${(j.photos || []).length} photos, ${((j.witness || {}).entries || []).length} journal entries.</p><p class="muted small">Restoring replaces what's on this phone now. Download a backup first if you want to keep both.${ACCT && ACCT.adopted && ACCT.syncOn !== false ? ' Sync is on, so records this restore removes would be removed from your account too.' : ''}</p><button class="btn primary" data-a="restore-go">Restore this backup</button><button class="btn" data-a="sheet-close">Cancel</button></div>`, { title: 'Check before restoring' });
 }
 on('restore-go', async () => {
   const j = restoreCandidate && restoreCandidate.j; if (!j) return;
@@ -5416,7 +5739,7 @@ on('restore-go', async () => {
   saveNow(); closeSheet(true); restoreCandidate = null; go('today'); toast('Backup restored.');
 });
 function backupHtml() {
-  return `<div class="stack">${backBar('You', 'you-home')}<h1>Backup and restore</h1><p class="muted small">Everything lives on this phone. Download a backup every week or two, and always before changing phones or clearing the browser.</p>
+  return `<div class="stack">${backBar('You', 'you-home')}<h1>Backup and restore</h1><p class="muted small">${ACCT && ACCT.adopted && ACCT.syncOn !== false ? 'Your records live on this phone and, while sync is on, in your account. Sync is not a backup: a delete on one device is a delete on all of them.' : 'Everything lives on this phone.'} Download a backup every week or two, and always before changing phones or clearing the browser.</p>
   <div class="stack"><button class="btn primary big" data-a="backup-plain">Back up now</button><button class="btn" data-a="backup-enc">Download an encrypted backup</button><label class="btn filebtn">Restore from a backup file<input type="file" id="restore-file" accept=".json,.prakash,application/json,application/octet-stream"></label></div>
   <p class="tiny">Backups include photos and voice notes, but never your Gemini key.</p>
   <p class="tiny">A plain backup can be read by anyone who gets the file. The encrypted one is the safer choice.</p>
@@ -5428,7 +5751,7 @@ on('fresh', async b => {
 });
 async function freshStart() {
   const p = { ...S.profile }, mine = S.myStaples || []; S = defaults(); S.profile = Object.assign(S.profile, p); S.myStaples = mine; S.profile.setupDone = true; S.profile.onboardedV = 1;
-  await pclear(); await wclear(); try { localStorage.removeItem(DRAFT_KEY); localStorage.removeItem(JOURNAL_DRAFT_KEY); } catch (e) {} draft = null; saveNow();
+  await pclear(); await wclear(); try { localStorage.removeItem(DRAFT_KEY); } catch (e) {} jdraftDel(); draft = null; saveNow();
 }
 function aboutHtml() {
   return `<div class="stack">${backBar('You', 'you-home')}<h1>About Prakash</h1><p class="muted">Numbers as a mirror, not a judge.</p><p class="small">Prakash looks at the whole person: body, mind and heart, side by side.</p>
@@ -5444,7 +5767,7 @@ function aboutHtml() {
   <li>1.12.0: training became your own plan. You answer a few questions, one AI request drafts a plan, you review it, and nothing changes until you choose Use this plan. Every saved workout stayed exactly as it was.</li></ul></details>
   <p class="small muted" style="margin:0">Not medical advice. If you train with a health condition, follow your clinician's guidance.</p><p class="tiny" style="text-align:center;margin-top:10px">Prakash · ${VERSION}</p></div>`;
 }
-R.you = function () { const v = view.you; return ({ fort: fortHtml, rules: rulesHtml, mirror: mirrorHtml, how: howHtml, units: unitsHtml, home: youHome, body: bodyHtml, bp: bpHtml, goals: goalsHtml, settings: settingsHtml, targets: goalsHtml, rhythm: goalsHtml, gemini: geminiHtml, moreai: moreAiHtml, lookup: lookupHtml, staples: staplesHtml, sections: sectionsHtml, music: musicHtml, backup: backupHtml, whole: wholePageHtml, about: aboutHtml }[v] || youHome)(); };
+R.you = function () { const v = view.you; return ({ acct: acctHtml, fort: fortHtml, rules: rulesHtml, mirror: mirrorHtml, how: howHtml, units: unitsHtml, home: youHome, body: bodyHtml, bp: bpHtml, goals: goalsHtml, settings: settingsHtml, targets: goalsHtml, rhythm: goalsHtml, gemini: geminiHtml, moreai: moreAiHtml, lookup: lookupHtml, staples: staplesHtml, sections: sectionsHtml, music: musicHtml, backup: backupHtml, whole: wholePageHtml, about: aboutHtml }[v] || youHome)(); };
 /* ================= SETUP ================= */
 function ageOf(dob) { if (!dob) return null; const d = new Date(dob + 'T12:00:00'), n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n.getMonth() < d.getMonth() || (n.getMonth() === d.getMonth() && n.getDate() < d.getDate())) a--; return a > 0 && a < 120 ? a : null; }
 function parseHeight(v) { const r = String(v || '').trim().toLowerCase().replace(/\s+/g, ''); if (!r) return null; let cm = null, m; if ((m = r.match(/^(\d+(?:\.\d+)?)cm$/))) cm = +m[1]; else if ((m = r.match(/^(\d)(?:'|ft|’)(\d+(?:\.\d+)?)?(?:"|in|”|'')?$/))) cm = (+m[1] * 12 + +(m[2] || 0)) * 2.54; else if (/^\d+(?:\.\d+)?$/.test(r)) { cm = +r; if (cm < 3) cm *= 100; } return cm >= 90 && cm <= 250 ? n1(cm) : null; }
@@ -5613,7 +5936,7 @@ applyTextSize();
 /* after an update: one quiet line, once */
 if (S.profile.setupDone && S.profile.onboardedV && (S.seenVersion || 'before') !== VERSION) setTimeout(() => toast('Prakash has been updated. What’s new is in You › About Prakash.', 6000), 1500);
 if (S.seenVersion !== VERSION) { S.seenVersion = VERSION; save(); }
-window.__pkHoldReload = () => !!draft || !!build || genBusy || !!pf || !!editPlan || !!(after && (after.ease.start || after.st)) || !!(mob && mob.timer.start) || (tab === 'practice' && view.practice === 'write' && journalMode === 'write') || !!ADD || !!$('#setup.open') || !!$('#talk-layer');
+window.__pkHoldReload = () => !!draft || !!build || genBusy || !!pf || !!editPlan || !!(after && (after.ease.start || after.st)) || !!(mob && mob.timer.start) || (tab === 'practice' && view.practice === 'write' && journalMode === 'write') || !!ADD || !!$('#setup.open') || !!$('#talk-layer') || !!acctUi.phrase || !!acctUi.busy;
 try { if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {}); } catch (e) {}
 render();
 if (!S.profile.setupDone || S.needsWelcome || !S.profile.onboardedV) showSetup(0);
@@ -5626,6 +5949,7 @@ setInterval(checkStop, 30000);
 // a tapped Stop notification brings you to Today, where the Stop waits as a card; nothing opens full screen by itself
 function stopFromNotice() { if (!stopPending()) { T().stop = { ix: Math.floor(Math.random() * STOP_FORMS.length), at: Date.now() }; save(); } if (!stopBusy()) go('today'); }
 if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'show-stop') stopFromNotice(); });
+acctBoot();
 if (/[?&]stop=1/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(stopFromNotice, 300); }
 </script>
 <script>
