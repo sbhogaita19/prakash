@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the native launcher icons from the PWA lamp icon (prakash-om-512.png), adding a ring so the
+"""Generates the native launcher icons from the PWA lamp icon (prakash-diya-512.png), adding a ring so the
 native app is distinguishable from the web app. Release = teal ring, debug = amber ring.
 Output: adaptive foreground PNGs (+ legacy square/round) for each density. Re-run to regenerate."""
 import os
@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw
 root = os.path.join(os.path.dirname(__file__), '..')
 res = os.path.join(root, 'android/app/src')
 BG = (18, 22, 21, 255)                     # #121615, the app's background
-lamp = Image.open(os.path.join(root, 'prakash-om-512.png')).convert('RGBA')
+lamp = Image.open(os.path.join(root, 'prakash-diya-512.png')).convert('RGBA')
 # crop the lamp (flame + bowl) out of the dark square so it can sit inside a ring
 lamp_c = lamp.crop((130, 120, 382, 372))
 # fade the square tile into a soft circle so only the lamp and its glow remain over the ring

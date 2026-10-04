@@ -10,7 +10,7 @@ const out = join(root, 'www');
 const extra = ['prakash-native.js', 'prakash-health.js', 'privacypolicy.html'];
 const syncFiles = ['firebase-config.js', 'prakash-crypto.js', 'prakash-kdf-worker.js', 'prakash-sync.js', 'prakash-auth.js', 'prakash-account.js'];   // 1.17.0: account and sync, same files as the web app
 const vendorFiles = ['argon2.umd.min.js', 'bip39-english.js'];
-const files = ['index.html', 'manifest.webmanifest', 'prakash-om-favicon.png', 'prakash-om-192.png', 'prakash-om-512.png', 'prakash-favicon.png', 'prakash-icon-192.png', 'prakash-icon-512.png', 'icon.svg'];
+const files = ['index.html', 'manifest.webmanifest', 'prakash-diya-favicon.png', 'prakash-diya-192.png', 'prakash-diya-512.png', 'prakash-favicon.png', 'prakash-icon-192.png', 'prakash-icon-512.png', 'icon.svg'];
 
 rmSync(out, { recursive: true, force: true });
 mkdirSync(out, { recursive: true });
@@ -55,7 +55,7 @@ const patches = [
   ["function isInstalled() { try { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } }",
    "function isInstalled() { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } }"],
   // "One last thing": offer Health setup (only until connected).
-  ["!p.extrasDismissed && (notifAsk || geminiAsk || homeAsk) ?", "!p.extrasDismissed && (notifAsk || geminiAsk || homeAsk || PH.healthAsk()) ?"],
+  ["!p.extrasDismissed && (notifAsk || homeAsk) ?", "!p.extrasDismissed && (notifAsk || homeAsk || PH.healthAsk()) ?"],
   ['    <button class="btn ghost" data-a="extras-later">Not now</button></section>',
    '    ${PH.extrasHealth()}\n    <button class="btn ghost" data-a="extras-later">Not now</button></section>'],
   // Today: a quiet hint under the rings when Health Connect's total differs from the number you typed.
