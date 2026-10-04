@@ -55,7 +55,7 @@ const patches = [
   ["function isInstalled() { try { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } }",
    "function isInstalled() { try { return !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform()) || window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; } catch (e) { return false; } }"],
   // "One last thing": offer Health setup (only until connected).
-  ["!p.extrasDismissed && (notifAsk || homeAsk) ?", "!p.extrasDismissed && (notifAsk || homeAsk || PH.healthAsk()) ?"],
+  ["!p.extrasDismissed && homeAsk ?", "!p.extrasDismissed && (homeAsk || PH.healthAsk()) ?"],
   ['    <button class="btn ghost" data-a="extras-later">Not now</button></section>',
    '    ${PH.extrasHealth()}\n    <button class="btn ghost" data-a="extras-later">Not now</button></section>'],
   // Today: a quiet hint under the rings when Health Connect's total differs from the number you typed.
