@@ -627,8 +627,8 @@ const BODY_RECORDS = `<p class="tiny" style="margin:2px 2px 6px">Records: <butto
 function bodySwitchIn(html) {
   const m = mods(), both = m.food && m.train;
   const on = (tab === 'food' && view.food === 'day') ? 'food' : (tab === 'train' && view.train === 'home' && !(draft && !woAway)) ? 'train' : null; if (!on) return html;
-  const sw = `<h1>Body</h1>${both ? `<nav class="seg" aria-label="Body">${[['food', 'Eat'], ['train', 'Body']].map(x => `<button data-a="body-sw" data-v="${x[0]}" aria-current="${on === x[0]}" style="font-size:16px">${x[1]}</button>`).join('')}</nav>` : ''}`;
-  return html.replace(on === 'food' ? '<h1>Eat</h1>' : '<h1>Body</h1>', sw + BODY_RECORDS);
+  const sw = `<h1>Body</h1>${both ? `<nav class="seg" aria-label="Body">${[['food', 'Eat'], ['train', 'Move']].map(x => `<button data-a="body-sw" data-v="${x[0]}" aria-current="${on === x[0]}" style="font-size:16px">${x[1]}</button>`).join('')}</nav>` : ''}`;
+  return html.replace(on === 'food' ? '<h1>Eat</h1>' : '<h1>Move</h1>', sw + BODY_RECORDS);
 }
 on('body-sw', b => { tabHome(b.dataset.v); go(b.dataset.v); });
 $('#tabs').addEventListener('click', e => { const b = e.target.closest('button[data-tab]'); if (!b) return; const t = b.dataset.tab, tg = navTarget(t); const keep = view.practice; tabHome(tg); if (tg === 'practice') view.practice = keep; go(tg); });
@@ -4102,7 +4102,7 @@ function startAfter(rec) {
 function afterHtml() {
   const A0 = after, W = S.workouts.find(w => w.id === A0.wid), d = day(todayKey()), stand = standingPref(A0), note = myNote();
   const running = !!A0.ease.start, el = tmEl(A0.ease);
-  return `<div class="stack">${backBar('Body', 'after-away')}<h1>Workout saved</h1>
+  return `<div class="stack">${backBar('Move', 'after-away')}<h1>Workout saved</h1>
   <div class="okbox"><strong>${esc(A0.title)}</strong><p class="tiny">${W ? A0.dur + ' min · saved' : 'Saved'}. Everything below is optional.</p></div>
   <section class="card stack" style="gap:8px" aria-label="Ease down"><h2>Ease down</h2><p class="small muted" style="margin:0">Walk, march or cycle easily for about 5–10 minutes as a guide, letting it get gradually slower. Shorter is fine. Stand up slowly and keep moving gently rather than stopping suddenly.</p>
   ${A0.easeMin == null ? `<div class="between"><strong id="ease-t" style="font-size:22px">${mmss(el)}</strong><span class="warm-tm">${running ? '<button class="btn" data-a="ease-pause">Pause</button>' : `<button class="btn" data-a="ease-start">${el ? 'Resume' : 'Start a timer'}</button>`}</span></div>
@@ -4155,7 +4155,7 @@ function saveMob() { try { if (mob) localStorage.setItem(MOB_KEY, JSON.stringify
 function mobHtml() {
   if (!mob) mob = { i: 0, alt: {}, timer: { start: null, acc: 0 }, standing: false };
   const n = MOB.length, i = Math.min(mob.i, n - 1), m = MOB[i], stand = standingPref(mob), useAlt = !!mob.alt[i] || (stand && m.kneel), note = myNote();
-  return `<div class="stack">${backBar('Body', 'mob-away')}<h1>Mobility</h1><p class="muted small">A short general routine: shoulders, hips, ankles and trunk. About 6–8 minutes at an easy pace. No kit, works offline, nothing is saved.</p>
+  return `<div class="stack">${backBar('Move', 'mob-away')}<h1>Mobility</h1><p class="muted small">A short general routine: shoulders, hips, ankles and trunk. About 6–8 minutes at an easy pace. No kit, works offline, nothing is saved.</p>
   <label class="check" style="min-height:44px"><input type="checkbox" id="mob-stand" ${stand ? 'checked' : ''}>Kneeling or the floor is hard: show supported options</label>
   <section class="card stack" style="gap:6px" aria-label="Move ${i + 1} of ${n}"><span class="eyebrow">Move ${i + 1} of ${n}</span><h2>${esc(m.name)}</h2><p class="small" style="margin:0">${esc(m.dose)}</p><p class="small muted" style="margin:0">${esc(useAlt ? m.alt : m.setup)}</p>
   <button class="link" data-a="mob-alt" style="align-self:flex-start;min-height:40px">${useAlt ? 'Usual version' : m.kneel ? 'Supported option' : 'Easier option'}</button>
@@ -4267,7 +4267,7 @@ function playerHtml() {
   const ex = draft.ex[draft.i], n = draft.ex.length, last = lastExercise(ex.name, ex.cat), felts = lastFelts(ex.name, ex.cat), uu = unitOf(ex);
   const resting = restEnd > Date.now(), U = UNITS[unitOf(ex)];
   return `<div class="player" role="region" aria-label="Workout"><div class="player-in">
-  <div class="between"><span><button class="link" data-a="wo-away">‹ Body home</button><button class="link" data-a="wo-close" style="margin-left:14px">Close</button></span><span class="tiny" id="wo-clock"></span></div>
+  <div class="between"><span><button class="link" data-a="wo-away">‹ Move home</button><button class="link" data-a="wo-close" style="margin-left:14px">Close</button></span><span class="tiny" id="wo-clock"></span></div>
   <div><span class="tiny">${esc(draftDayTitle())} · exercise ${draft.i + 1} of ${n}${ex.core ? ' · core' : ''}${ex.rx && ex.rx.optional ? ' · optional' : ''}</span><h1 style="font-size:28px">${esc(ex.name)}</h1><p class="muted">${esc(ex.spec)}${ex.rx && ex.rx.rest ? ' · ' + esc(restWord(ex.rx.rest)) : ''}${ex.cue ? ' · ' + esc(ex.cue) : ''}</p>${ex.swappedFrom ? `<p class="tiny" style="margin:0">In place of ${esc(ex.swappedFrom)}</p>` : ''}</div>
   <div class="progress"><i style="width:${(draft.i + 1) / n * 100}%"></i></div>
   ${draft.i === 0 && !prepOf(draft).state ? prepHtml() : ''}
@@ -4344,7 +4344,7 @@ R.train = function () {
   const d = day(todayKey()), today = S.workouts.filter(w => w.date === todayKey()), p = TR().active, nx = nextSession();
   const recent = [...S.workouts].slice(-6).reverse(), note = myNote();
   const others = p ? p.sessions.filter(s => !nx || s.id !== nx.id) : [];
-  return `<div class="stack"><h1>Body</h1>
+  return `<div class="stack"><h1>Move</h1>
   ${draft ? `<div class="wo-bar" role="status"><span><strong>Workout in progress</strong><span class="tiny" style="display:block">${esc(woWhere())}</span></span><button class="btn primary" data-a="wo-resume">Resume</button></div>` : ''}
   ${after && after.date === todayKey() ? `<div class="wo-bar" role="status"><span><strong>After your workout</strong><span class="tiny" style="display:block">Ease down and stretch, if you want</span></span><button class="btn" data-a="after-open">Open</button></div>` : ''}
   ${today.length ? `<div class="okbox"><strong>Trained today</strong><p class="tiny">${esc(today.map(w => w.title).join(', '))}</p></div>` : ''}
@@ -4381,7 +4381,7 @@ function setupPlanHtml() {
   const L = pf.loads, kitChip = k => `<button class="chip" data-a="pf-kit" data-k="${k[0]}" aria-pressed="${!!pf.kit[k[0]]}">${k[1]}</button>`;
   const offerGym = hadStockPlan() && !TR().setup && !pf.usedEarlier;
   const loadField = (id, label, val, ph, hint) => `<div><label class="lab" for="${id}">${label}</label><input class="input" id="${id}" data-pl="${id.slice(3)}" autocomplete="off" value="${esc(val || '')}" placeholder="${ph}">${hint ? `<p class="tiny" style="margin:4px 0 0">${hint}</p>` : ''}</div>`;
-  return `<div class="stack">${backBar('Body', 'plan-setup-back')}<h1>Your plan</h1><p class="muted small">A few questions. Nothing is sent anywhere from this page.</p>
+  return `<div class="stack">${backBar('Move', 'plan-setup-back')}<h1>Your plan</h1><p class="muted small">A few questions. Nothing is sent anywhere from this page.</p>
   <section class="card stack">${chipRow('goal', Object.entries(GOALS), pf.goal, 'Goal')}
   ${chipRow('days', [[2, '2'], [3, '3'], [4, '4']], pf.days, 'Strength days a week')}
   ${chipRow('minutes', [[30, '30 min'], [45, '45 min'], [60, '60 min'], [75, '75 min']], pf.minutes, 'Session length, warm-up and rests included')}
@@ -4519,7 +4519,7 @@ on('plan-accept', () => {
 let fromPick = [];
 function fromDaysHtml() {
   const L = S.myDays;
-  return `<div class="stack">${backBar('Body', 'tr-home')}<h1>A plan from your own days</h1><p class="muted small">Tick your days in the order you want them. No AI is used. You review the plan before it is used.</p>
+  return `<div class="stack">${backBar('Move', 'tr-home')}<h1>A plan from your own days</h1><p class="muted small">Tick your days in the order you want them. No AI is used. You review the plan before it is used.</p>
   ${L.length ? `<div class="stack" style="gap:8px">${L.map(d => { const ix = fromPick.indexOf(d.id); return `<button class="choice" data-a="fd-pick" data-id="${esc(d.id)}" aria-pressed="${ix >= 0}"><span><strong>${esc(d.name)}</strong><small>${d.ex.length} ${d.ex.length === 1 ? 'exercise' : 'exercises'}</small></span><span class="tiny">${ix >= 0 ? 'Session ' + (ix + 1) : 'Not in the plan'}</span></button>`; }).join('')}</div>` : '<p class="tiny">Build a day first, in Your own days.</p>'}
   <button class="btn primary big" data-a="fd-make" ${fromPick.length ? '' : 'disabled'}>Review this plan</button></div>`;
 }
@@ -4547,10 +4547,10 @@ on('plan-add-day-go', b => {
 /* ---------- Your plan page ---------- */
 function planHtml() {
   const T0 = TR(), p = T0.active, nx = nextSession();
-  if (!p) return `<div class="stack">${backBar('Body', 'tr-home')}<h1>Your plan</h1>${T0.draft ? `<section class="card now stack"><h2>A draft is ready to review</h2><button class="btn primary big" data-a="tr-view" data-v="review">Review the draft</button></section>` : ''}<p class="muted small">Prakash has no plan for you yet. Walking, yoga and your history all work without one.</p><button class="btn${T0.draft ? '' : ' primary big'}" data-a="plan-setup">Create my plan</button>${S.myDays.length ? '<button class="btn" data-a="tr-view" data-v="fromdays">Make a plan from your own days</button>' : ''}${planHistoryHtml()}</div>`;
+  if (!p) return `<div class="stack">${backBar('Move', 'tr-home')}<h1>Your plan</h1>${T0.draft ? `<section class="card now stack"><h2>A draft is ready to review</h2><button class="btn primary big" data-a="tr-view" data-v="review">Review the draft</button></section>` : ''}<p class="muted small">Prakash has no plan for you yet. Walking, yoga and your history all work without one.</p><button class="btn${T0.draft ? '' : ' primary big'}" data-a="plan-setup">Create my plan</button>${S.myDays.length ? '<button class="btn" data-a="tr-view" data-v="fromdays">Make a plan from your own days</button>' : ''}${planHistoryHtml()}</div>`;
   const f = blockFacts(p), note = cleanText((p.setup || {}).notes, 500), L = T0.lighter && T0.lighter.planId === p.id ? T0.lighter : null;
   const review = p.weeks && f.weeks >= Math.max(6, p.weeks - 2) || f.offer || f.pains.length;
-  return `<div class="stack">${backBar('Body', 'tr-home')}<h1>Your plan</h1>
+  return `<div class="stack">${backBar('Move', 'tr-home')}<h1>Your plan</h1>
   ${T0.draft ? `<section class="card now stack" style="gap:8px"><h2>A new draft is waiting</h2><p class="small muted" style="margin:0">Your plan below stays in use until you accept it.</p><button class="btn primary" data-a="tr-view" data-v="review">Review the draft</button></section>` : ''}
   <section class="card stack" style="gap:6px"><div class="facts">${p.goal ? `<div class="fact"><span>Goal</span><strong>${esc(GOALS[p.goal])}</strong></div>` : ''}<div class="fact"><span>In use since</span><strong>${fmtD(p.acceptedAt)}</strong></div><div class="fact"><span>From</span><strong>${p.source === 'manual' ? 'Your own days' : 'AI draft you accepted'}</strong></div>${p.weeks ? `<div class="fact"><span>Block</span><strong>${p.weeks} weeks · week ${Math.min(p.weeks, f.weeks + 1)}</strong></div>` : ''}<div class="fact"><span>Next</span><strong>${esc(nx ? nx.name : '-')}</strong></div></div>${p.reason ? `<p class="small muted" style="margin:6px 0 0">${esc(p.reason)}</p>` : ''}</section>
   ${note ? `<section class="card"><span class="eyebrow">Your note</span><p class="small" style="margin:4px 0 0">${esc(note)}</p></section>` : ''}
@@ -4626,14 +4626,14 @@ function actDayHtml() {
   const wos = S.workouts.filter(w => w.date === k);
   const fact = (name, logged, val, later, act) => `<section class="card stack" style="gap:8px" aria-label="${name}"><div class="between"><h3>${name}</h3>${logged ? `<strong>${val}</strong>` : ''}</div>
   ${logged ? laterTag(later) : `<p class="tiny" style="margin:0">${NOT_LOGGED}</p>`}<button class="btn" data-a="${act}" data-k="${k}">${logged ? 'Change' : 'Add'} ${name.toLowerCase()} for ${dayWord(k)}</button></section>`;
-  return `<div class="stack">${backBar('Body', 'act-close')}<h1>Add to a past day</h1>
+  return `<div class="stack">${backBar('Move', 'act-close')}<h1>Add to a past day</h1>
   ${draft ? `<div class="wo-bar" role="status"><span><strong>Workout in progress</strong><span class="tiny" style="display:block">${esc(woWhere())}</span></span><button class="btn primary" data-a="wo-resume">Resume</button></div>` : ''}
   ${dayStrip(k, 'act', dk => { const x = peekDay(dk); return stepsLogged(x) || walkLogged(x) || wd.has(dk); })}
   ${fact('Steps', stepsLogged(d), stepsLogged(d) ? big(d.steps) : '', d && d.stepsLater, 'act-steps')}
   ${fact('Walking minutes', walkLogged(d), walkLogged(d) ? big(d.walkMin) + ' min' : '', d && d.walkLater, 'act-walk')}
   <section class="card stack" style="gap:8px" aria-label="Workouts"><h3>Workouts</h3>
   ${wos.length ? `<ul class="list" style="margin:0">${wos.map(w => `<li class="li"><div class="t"><strong>${esc(w.title)}</strong><span>${w.durationMin ? w.durationMin + ' min · ' : ''}${w.manual ? (w.note ? esc(w.note) : 'Logged from memory') : (w.exercises || []).reduce((a, e) => a + e.sets.length, 0) + ' sets · recorded with the workout player'}</span>${w.manual ? laterTag(w.later) : ''}</div><span style="display:flex;flex-direction:column;align-items:flex-end">${w.manual ? `<button class="link" data-a="pw-open" data-k="${k}" data-id="${esc(w.id)}">Edit</button>` : ''}<button class="link" data-a="wo-del" data-id="${esc(w.id)}" aria-label="Remove this workout">Remove</button></span></li>`).join('')}</ul>` : `<p class="tiny" style="margin:0">${past ? NOT_LOGGED : 'Nothing yet today.'}</p>`}
-  ${past ? `<button class="btn" data-a="pw-open" data-k="${k}">Log a past workout for ${dayWord(k)}</button>` : '<p class="tiny" style="margin:0">Today’s workouts are recorded with the workout player on Body. Choose an earlier day to log one from memory.</p>'}</section>
+  ${past ? `<button class="btn" data-a="pw-open" data-k="${k}">Log a past workout for ${dayWord(k)}</button>` : '<p class="tiny" style="margin:0">Today’s workouts are recorded with the workout player on Move. Choose an earlier day to log one from memory.</p>'}</section>
   <p class="tiny">Only what you enter is kept. A past day never changes today’s rings, and a workout logged here doesn’t change which workout is next.</p></div>`;
 }
 on('act-open', () => { closeSheet(true); actDate = addDays(todayKey(), -1); go('train', 'days'); if (draft && !woAway) { woAway = true; render(); } });
@@ -4727,7 +4727,7 @@ on('tr-home', () => { view.train = 'home'; render(); window.scrollTo(0, 0); });
 function exRow(c, act, why) { return `<li class="li" data-exq="${esc((c.name + ' ' + c.muscles.join(' ') + ' ' + PATTERN_WORD[c.pattern]).toLowerCase())}"><button class="t" data-a="${act}" data-n="${esc(c.name)}"><strong>${esc(c.name)}</strong><span>${esc(why || PATTERN_WORD[c.pattern] + ' · ' + c.muscles.join(', '))}</span></button></li>`; }
 function exSearch(box, q) { q = String(q || '').trim().toLowerCase(); let shown = 0; $$('[data-exq]', box).forEach(li => { const hit = !q || li.dataset.exq.includes(q); li.hidden = !hit; li.style.display = hit ? '' : 'none'; if (hit) shown++; }); const none = $('.ex-none', box); if (none) none.hidden = shown > 0; }
 function catalogueHtml() {
-  return `<div class="stack">${backBar('Body', 'tr-home')}<h1>Exercises</h1>
+  return `<div class="stack">${backBar('Move', 'tr-home')}<h1>Exercises</h1>
   <div><label class="lab" for="ex-q">Find an exercise</label><input class="input" id="ex-q" type="search" autocomplete="off" enterkeyhint="search" placeholder="e.g. squat"></div>
   <ul class="list" id="ex-list">${CATALOGUE.map(c => exRow(c, 'ex-info')).join('')}</ul><p class="tiny ex-none" hidden>No exercise by that name.</p></div>`;
 }
@@ -4748,7 +4748,7 @@ function trainSubAfter(main) {
 }
 function myDaysHtml() {
   const L = S.myDays;
-  return `<div class="stack">${backBar('Body', 'tr-home')}<h1>Your own days</h1>
+  return `<div class="stack">${backBar('Move', 'tr-home')}<h1>Your own days</h1>
   <p class="muted small">Days you build from the exercises. Start one on its own any time; it doesn’t change your plan or what comes next. To make one part of your plan, use Your plan.</p>
   ${L.length ? `<ul class="list">${L.map(d => `<li class="li"><div class="t"><strong>${esc(d.name)}</strong><span>${d.ex.length} ${d.ex.length === 1 ? 'exercise' : 'exercises'}</span></div><button class="link" data-a="bd-edit" data-id="${esc(d.id)}" aria-label="Change ${esc(d.name)}">Change</button><button class="btn" data-a="wo-start" data-id="${esc(d.id)}">Start</button></li>`).join('')}</ul>` : ''}
   <button class="btn${L.length ? '' : ' primary big'}" data-a="bd-new">Build your own day</button></div>`;
@@ -5901,7 +5901,7 @@ function aboutHtml() {
   <section class="card stack" style="gap:8px"><h2>Why a mirror</h2><p class="small">In Kashmir Shaivism, <i>prakāśa</i> is light: the plain awareness in which everything shows itself. <i>Vimarśa</i> is that light knowing itself, the way a mirror shows a face without adding to it.</p><p class="small">Prakash tries to do only the second part. It shows your day back to you, numbers included: what you ate, how you moved, when you sat. The numbers are there to be seen, not to grade you. The seeing is yours.</p><p class="small">What looks through all of this, the seeing itself, Kashmir Shaivism calls Shiva. Prakash doesn’t show that. It only leaves room for it.</p></section>
   <section class="card stack" style="gap:8px"><p class="small">Eat, move, sit, pray, listen, write. Six ways of looking at the same day. None of it is a course and none of it needs finishing.</p></section>
   <details class="fold card" style="padding:0 16px"><summary>What’s new</summary><ul class="small" style="padding-left:20px;margin:0 0 14px;display:flex;flex-direction:column;gap:6px">
-  <li>1.19.0, polish: Eat’s add sheet now says “This was:”, and Write has a last question, “What’s asking for food?”. Moments has heavy feelings beside the pleasant ones (Sad, Angry, Afraid, Lonely, Tired, Restless). Today shows one prayer card, the speech-service note is said once at the first microphone tap, and a few repeats are gone. Setup has a real Skip. The sections are named Body, Eat, Sit, Moments and Write everywhere. Talks you play now count in the week looked back on. Rarely, when your own record shows something plain, one quiet line says so and leaves an open offer. Nothing you saved has changed.</li>
+  <li>1.19.0, polish: Eat’s add sheet now says “This was:”, and Write has a last question, “What’s asking for food?”. Moments has heavy feelings beside the pleasant ones (Sad, Angry, Afraid, Lonely, Tired, Restless). Today shows one prayer card, the speech-service note is said once at the first microphone tap, and a few repeats are gone. Setup has a real Skip. The sections are named Eat, Move, Sit, Moments and Write everywhere. Talks you play now count in the week looked back on. Rarely, when your own record shows something plain, one quiet line says so and leaves an open offer. Nothing you saved has changed.</li>
   <li>1.18.0, journal and moments: the journal’s questions are tighter (the “rest there” step is now a pause, not a box to fill; “Who is noticing this?” stands alone), an entry’s kind is labelled “Kind of entry”, moments always show the time they were kept (with the timezone if you were elsewhere), and an optional, off-by-default note of roughly where you were, with places you can name (You, Settings, Where you are).</li>
   <li>1.17.0, account and sync: you can sign in with Google to keep the same records on more than one device. It is optional and off until set up. The journal, moments, gratitude, weekly, reading and talk notes and your Stop note are encrypted on your phone with a key that only your 12 recovery words can restore. Food, movement and other logs sync as ordinary records. Photos and voice notes stay on the phone where they were made.</li>
   <li>1.17.0, the whole mirror: the whole picture now includes food and its numbers, weight, waist, blood pressure, prayers and talks; Ask the mirror sees your stress, sleep, meal and symptom records; My record carries everything it says it does. New: Moments (a photo, a line or a few tags, in the moment) and a journal in two layers, everyday and deeper.</li>
