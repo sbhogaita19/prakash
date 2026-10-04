@@ -350,7 +350,7 @@ table.t th,table.t td{padding:8px 6px;border-bottom:1px solid var(--hair2);text-
 <script>
 'use strict';
 /* ================= Prakash ================= */
-const VERSION = '1.19.0';
+const VERSION = '1.19.1';
 const KEY = 'sadhana-v1';            // kept so existing data carries over (the guest workspace)
 /* 1.17.0: a signed-in account has its own workspace on this phone, beside the guest one. Guest data is never overwritten by it. */
 const WS_KEY = 'prakash-ws-active', ACCT_PREFIX = 'prakash-acct-';
@@ -1223,10 +1223,10 @@ function lighterPreview(p) {
 }
 
 const STOP_FORMS = [
-  { word: 'Stop.', line: 'Just for a moment.' },
-  { word: 'Notice where you are.', line: 'Notice this breath.' },
-  { word: 'Come back to yourself.', line: 'This moment is enough.' },
-  { word: 'Nothing to do right now.', line: 'Just be here.' }];
+  { word: 'A pause.', line: 'It is here if you want it.' },
+  { word: 'This breath.', line: 'Notice it, if you like.' },
+  { word: 'Here.', line: 'This moment is enough, if you want it to be.' },
+  { word: 'Nothing to do right now.', line: 'You can just be here.' }];   // 1.19.1: statements and open offers, never commands
 const ANGER_STEPS = ["Don't express it. Not yet.", 'Sense your body. Where is it: jaw, chest, hands?', 'It is anger. You are the one seeing it.'];
 const WITNESS_TAGS = ['recognition', 'direct knowing', 'seer and ego', 'Shiva and Shakti', 'nobody · nothing · wanting nothing', 'Gauri Shankar', 'Om', 'gratitude'];
 const GS_DEFAULT = 'https://open.spotify.com/album/6V3RwoUa3HVKssuLQe0zBK';
@@ -1484,7 +1484,7 @@ function chaiHtml() {
   return `<section class="card chai-card" aria-label="Morning chai"><div><h2>Morning chai</h2><p class="muted">One cup, taken slowly.</p></div><button class="btn primary" data-a="chai">Have my chai</button></section>`;
 }
 function nowHtml() {
-  const sp = stopPending(); return (sp ? stopCardHtml(sp) : '') + nowCardHtml();
+  return nowCardHtml();   // 1.19.1: the Stop no longer comes to you as a card; the pause is opened by you, in Sit
 }
 function stopCardHtml(sp) {
   { const f = STOP_FORMS[sp.ix]; return `<section class="card now stop-card stack" aria-label="The Stop" style="gap:10px;text-align:center;padding:28px 18px"><span class="eyebrow">The Stop · ${fmtTime(sp.at)}</span><button class="stop-open" data-a="stop-open" aria-label="Open the Stop full screen"><span style="display:block;font-family:var(--serif);font-size:40px;line-height:1.1">${esc(f.word)}</span><span class="muted" style="display:block;margin-top:10px">${esc(f.line)}</span></button><button class="stop-leave" data-a="stop-card-leave" style="margin:0;align-self:center">leave</button></section>`; }
@@ -5317,7 +5317,9 @@ function stopSchedule() {
 }
 let stopShown = [];
 function stopBusy() { return !S.profile.setupDone || !!(draft || $('.sheet-back') || $('.focus-mode') || $('#setup.open')); }
+/* 1.19.1: nothing is scheduled or sent any more. The pause is there when you open it (Sit › Through the day). */
 function checkStop() {
+  return;
   if (!S || !S.remember || S.remember.on === false || stopBusy()) return;
   const due = stopSchedule().filter(t => t.getTime() <= Date.now() && !stopShown.includes(t.getTime())); if (!due.length) return;
   stopShown.push(...due.map(t => t.getTime()));
@@ -5332,7 +5334,7 @@ function showStop(ix) {
   $$('.focus-mode.stop').forEach(x => x.remove());
   const o = document.createElement('div'); o.className = 'focus-mode stop leaveable'; o.setAttribute('role', 'dialog');
   o.innerHTML = `<div class="big" style="font-size:44px">${esc(f.word)}</div><div class="line">${esc(f.line)}</div><button class="stop-leave">leave</button>`;
-  document.body.appendChild(o); o.querySelector('button').onclick = () => { o.remove(); stopClear(); };
+  document.body.appendChild(o); o.querySelector('button').onclick = () => { const had = !!stopPending(); o.remove(); if (had) stopClear(); else { const d = day(todayKey()); d.moments = (+d.moments || 0) + 1; save(); if (tab === 'today') render(); } };
 }
 function stopPending() { const st = S.todayOnly && S.todayOnly.date === todayKey() && S.todayOnly.stop; return st && Date.now() - st.at < 3 * 3600e3 && STOP_FORMS[st.ix] ? st : null; }
 function stopClear() { if (S.todayOnly && S.todayOnly.stop) { day(todayKey()).moments = (+day(todayKey()).moments || 0) + 1; delete S.todayOnly.stop; save(); if (tab === 'today') render(); } }
@@ -5352,12 +5354,7 @@ const GRAT_PROMPTS = ['Someone you love', 'Something you’re grateful for', 'So
 function gratitudeHtml() { const d = day(todayKey()); return `<section class="card stack"><h2>Gratitude</h2><p class="muted small">Three optional lines before bed.</p>${[0, 1, 2].map(i => `<input class="input" data-grat="${i}" value="${esc(d.gratitude[i] || '')}" placeholder="${GRAT_PROMPTS[i]}" aria-label="${GRAT_PROMPTS[i]}">`).join('')}</section>`; }
 function rememberHtml() {
   const r = S.remember, d = day(todayKey()), np = 'Notification' in window ? Notification.permission : 'none';
-  return `<details class="fold through"><summary><span>Through the day<span class="tiny" style="display:block;font-weight:400;margin-top:2px">Pause signals: the Stop, the anger pause, the bell</span></span></summary><div class="stack" style="margin-top:10px">${stressCardHtml()}<section class="card stack"><h2>The Stop</h2><p class="muted small">A gentle bell at random moments, inviting you to stop and come back to the present. No streaks, no scores - just a moment of awareness.</p>
-  <label class="check"><input type="checkbox" data-a="stop-toggle" ${r.on !== false ? 'checked' : ''}>Signals on</label>
-  <details class="fold"><summary class="small">Hours and how it works</summary><div class="stack"><div class="grid2"><div><label class="lab" for="st-from">From</label><input class="input" type="time" id="st-from" value="${esc(r.from || '08:00')}"></div><div><label class="lab" for="st-to">Until</label><input class="input" type="time" id="st-to" value="${esc(r.to || '22:00')}"></div></div>
-  <p class="tiny">Signals appear while Prakash is open, or the next time you open it.${np === 'granted' ? ' With the app in the background, one arrives as a silent notification.' : ''}</p><p class="tiny">A reminder can itself become mechanical. When this one does, change it or turn it off.</p></div></details>
-  <div class="btns"><button class="btn" data-a="stop-preview">See one now</button>${np === 'default' ? '<button class="btn" data-a="stop-notify">Allow quiet notifications</button>' : ''}</div>
-</section>
+  return `<details class="fold through"><summary><span>Through the day<span class="tiny" style="display:block;font-weight:400;margin-top:2px">Pauses you open yourself: the pause, the anger pause, the bell</span></span></summary><div class="stack" style="margin-top:10px">${stressCardHtml()}<section class="card stack"><h2>A pause</h2><p class="muted small">A moment to come back to the present, if you want one. It never comes to you. It opens when you tap, and nothing is scored.</p><button class="btn big" data-a="stop-preview">Open the pause</button></section>
   <section class="card stack"><h2>When anger comes</h2><p class="muted small">A three-step pause for the moment itself.</p><button class="btn big" data-a="anger">Open the pause</button>
   <details class="fold"><summary class="small">Wait before replying</summary><div class="stack"><p class="small muted">Osho retells Gurdjieff's advice to wait twenty-four hours before replying in anger.</p><label class="lab" for="st-wait">Your own note (optional)</label><input class="input" id="st-wait" value="${esc(r.waitNote || '')}" placeholder="Sleep on it before sending."></div></details></section>
   <section class="card stack"><h2>Bell of mindfulness</h2><p class="muted small">Ring it when you notice yourself speaking. Today's rings go at midnight.</p><button class="btn big" data-a="bell-ring">Ring the bell</button>${T().bell.length ? `<p class="tiny">Today: ${T().bell.map(fmtTime).join(' · ')}</p>` : ''}</section>
@@ -5415,10 +5412,9 @@ function youHome() {
     ['settings', 'Settings', 'What to show, units, Gemini, meditation music'],
     ['about', 'About Prakash', 'What’s new, and a note on privacy']
   ].filter(Boolean);
-  const notifAsk = 'Notification' in window && Notification.permission === 'default', homeAsk = !isInstalled();
-  const extras = !p.extrasDismissed && (notifAsk || homeAsk) ? `<section class="card stack" aria-labelledby="olt-h"><h2 id="olt-h">One last thing</h2>
+  const homeAsk = !isInstalled();
+  const extras = !p.extrasDismissed && homeAsk ? `<section class="card stack" aria-labelledby="olt-h"><h2 id="olt-h">One last thing</h2>
     ${homeAsk ? `<div class="stack" style="gap:6px"><p class="small"><strong>Put Prakash on your Home Screen.</strong> It opens like an app, works offline, and the phone keeps its data safer.</p>${installPrompt ? '<button class="btn" data-a="install">Add to Home Screen</button>' : /iPhone|iPad|iPod/.test(navigator.userAgent) ? '<p class="small muted">In Safari, tap the Share button <span aria-hidden="true">(the square with an arrow)</span>, then <strong>Add to Home Screen</strong>.</p>' : '<p class="small muted">Open your browser’s menu <span aria-hidden="true">(⋮)</span> and choose <strong>Add to Home screen</strong> or <strong>Install app</strong>.</p>'}</div>` : ''}
-    ${notifAsk ? `<div class="stack" style="gap:6px"><p class="small"><strong>Quiet notifications for the Stop.</strong> A silent reminder to pause, a few times a day. No sound, no buzz.</p><button class="btn" data-a="extras-notify">Allow quiet notifications</button></div>` : ''}
     <button class="btn ghost" data-a="extras-later">Not now</button></section>` : '';
   return `<div class="stack"><h1>You</h1>
   <button class="choice" data-a="quiet-choose" aria-pressed="${!!(p.quiet || p.quietDefault)}"><span><strong>Quiet</strong><small>${p.quiet ? 'Always: only what happened. No targets, nothing left or over.' : p.quietDefault ? 'Until 6 pm each day: targets are hidden until the evening' : quietToday() ? 'Quiet for today is on until midnight' : 'Hide targets and show only what happened'}</small></span><span class="tiny">${p.quiet ? 'Always' : p.quietDefault ? 'Until 6 pm' : 'Off'}</span></button>
@@ -5901,6 +5897,7 @@ function aboutHtml() {
   <section class="card stack" style="gap:8px"><h2>Why a mirror</h2><p class="small">In Kashmir Shaivism, <i>prakāśa</i> is light: the plain awareness in which everything shows itself. <i>Vimarśa</i> is that light knowing itself, the way a mirror shows a face without adding to it.</p><p class="small">Prakash tries to do only the second part. It shows your day back to you, numbers included: what you ate, how you moved, when you sat. The numbers are there to be seen, not to grade you. The seeing is yours.</p><p class="small">What looks through all of this, the seeing itself, Kashmir Shaivism calls Shiva. Prakash doesn’t show that. It only leaves room for it.</p></section>
   <section class="card stack" style="gap:8px"><p class="small">Eat, move, sit, pray, listen, write. Six ways of looking at the same day. None of it is a course and none of it needs finishing.</p></section>
   <details class="fold card" style="padding:0 16px"><summary>What’s new</summary><ul class="small" style="padding-left:20px;margin:0 0 14px;display:flex;flex-direction:column;gap:6px">
+  <li>1.19.1, the pause: the Stop no longer arrives by itself, as a card on Today or as a notification. The pause is there when you open it yourself (Sit, Through the day), and its words are plain statements and open offers. Nothing you saved has changed.</li>
   <li>1.19.0, polish: Eat’s add sheet now says “This was:”, and Write has a last question, “What’s asking for food?”. Moments has heavy feelings beside the pleasant ones (Sad, Angry, Afraid, Lonely, Tired, Restless). Today shows one prayer card, the speech-service note is said once at the first microphone tap, and a few repeats are gone. Setup has a real Skip. The sections are named Eat, Move, Sit, Moments and Write everywhere. Talks you play now count in the week looked back on. Rarely, when your own record shows something plain, one quiet line says so and leaves an open offer. Nothing you saved has changed.</li>
   <li>1.18.0, journal and moments: the journal’s questions are tighter (the “rest there” step is now a pause, not a box to fill; “Who is noticing this?” stands alone), an entry’s kind is labelled “Kind of entry”, moments always show the time they were kept (with the timezone if you were elsewhere), and an optional, off-by-default note of roughly where you were, with places you can name (You, Settings, Where you are).</li>
   <li>1.17.0, account and sync: you can sign in with Google to keep the same records on more than one device. It is optional and off until set up. The journal, moments, gratitude, weekly, reading and talk notes and your Stop note are encrypted on your phone with a key that only your 12 recovery words can restore. Food, movement and other logs sync as ordinary records. Photos and voice notes stay on the phone where they were made.</li>
@@ -6095,7 +6092,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) retur
 window.addEventListener('load', () => setTimeout(checkStop, 5000));
 setInterval(checkStop, 30000);
 // a tapped Stop notification brings you to Today, where the Stop waits as a card; nothing opens full screen by itself
-function stopFromNotice() { if (!stopPending()) { T().stop = { ix: Math.floor(Math.random() * STOP_FORMS.length), at: Date.now() }; save(); } if (!stopBusy()) go('today'); }
+function stopFromNotice() { if (!stopBusy()) go('today'); }   // an old notification, tapped: just Today
 if (navigator.serviceWorker) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.type === 'show-stop') stopFromNotice(); });
 acctBoot();
 if (/[?&]stop=1/.test(location.search)) { try { history.replaceState(null, '', location.pathname); } catch (e) {} setTimeout(stopFromNotice, 300); }
