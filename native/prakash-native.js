@@ -20,6 +20,8 @@
       not advanced for ~12 s, reloads it at the same position and resumes (a few tries, with a pause between).
       It never acts on a talk you paused, and never plays anything that was not already playing. An error
       (which pauses the element and resets it to 0) is treated as an interruption, not as you pausing.
+   6. Talks with the screen off: a foreground media-playback service (TalkService, native Java) runs while a talk
+      plays, so Android does not treat the app as background and mute it.
    Temp files go in the app cache, are deleted straight after the share sheet closes, and any left over
    from a crash are removed at start-up. Nothing is written to shared storage by the app itself. */
 (function () {
@@ -85,14 +87,21 @@
   // `want` = the listener intends the talk to be playing. It is set when playback starts and cleared only by a
   // pause that was NOT caused by an error (your own pause, Stop, another app taking audio focus). An error
   // pauses the element and resets its position, so it must not count as "you paused".
+  // Foreground service: Android mutes or stops audio from an app it considers in the background (screen locked,
+  // another app in front). While a talk is playing, a quiet "A talk is playing" notification keeps it going.
+  var svcOn = false;
+  function svc(on) {
+    if (on === svcOn) return; svcOn = on;
+    try { var T = C.Plugins.TalkService; if (T) (on ? T.start() : T.stop()).catch(function () { svcOn = !on; }); } catch (e) { svcOn = !on; }
+  }
   var wd = { want: false, pos: 0, url: '', still: 0, tries: 0, next: 0, fixing: false, wired: null };
   function wire(a) {
     if (wd.wired === a) return; wd.wired = a;
-    a.addEventListener('playing', function () { wd.want = true; wd.tries = 0; wd.still = 0; wd.fixing = false; });
+    a.addEventListener('playing', function () { wd.want = true; wd.tries = 0; wd.still = 0; wd.fixing = false; svc(true); });
     a.addEventListener('timeupdate', function () { if (!a.seeking && !a.error && a.currentTime > 0) wd.pos = a.currentTime; });
     a.addEventListener('seeking', function () { if (a.currentTime > 0) wd.pos = a.currentTime; });   // where you asked to be
-    a.addEventListener('pause', function () { if (!a.error && !a.ended && !wd.fixing) wd.want = false; });
-    a.addEventListener('ended', function () { wd.want = false; });
+    a.addEventListener('pause', function () { if (!a.error && !a.ended && !wd.fixing) { wd.want = false; svc(false); } });
+    a.addEventListener('ended', function () { wd.want = false; svc(false); });
   }
   function recover(a) {
     wd.fixing = true; wd.still = 0; wd.tries++;
@@ -109,8 +118,8 @@
     try {
       var a = (typeof talkAudio !== 'undefined') ? talkAudio : null;
       if (!a) return; wire(a);
-      if (!document.getElementById('talk-layer')) { wd.want = false; return; }   // player closed (Stop): never restart
-      if (a.src !== wd.url) { wd.url = a.src; wd.tries = 0; wd.still = 0; wd.next = 0; if (!a.src) { wd.want = false; return; } }
+      if (!document.getElementById('talk-layer')) { wd.want = false; svc(false); return; }   // player closed (Stop): never restart
+      if (a.src !== wd.url) { wd.url = a.src; wd.tries = 0; wd.still = 0; wd.next = 0; if (!a.src) { wd.want = false; svc(false); return; } }
       if (!wd.want || wd.fixing || !a.src || a.ended) return;
       var broken = !!a.error;                                  // an error pauses the element and resets it
       var stuck = !a.paused && a.readyState < 3;               // playing but out of data

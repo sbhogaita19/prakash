@@ -25,6 +25,9 @@
 
         </activity>
 
+        <!-- Keeps a talk playing with the screen off (Android mutes background audio from an app with no foreground service). -->
+        <service android:name=".TalkService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -57,7 +60,10 @@
          boot, wake-lock and exact-alarm permissions that @capacitor/local-notifications declares. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" tools:node="remove" />
-    <uses-permission android:name="android.permission.WAKE_LOCK" tools:node="remove" />
+    <!-- Talks: foreground media-playback service plus a wake lock held only while a talk is playing. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- 1.17.0 Google sign-in: ACCESS_NETWORK_STATE is allowed (normal permission: only tells the app whether it is online). The old Play Services settings-read permission is not needed. -->
     <uses-permission android:name="com.google.android.providers.gsf.permission.READ_GSERVICES" tools:node="remove" />
     <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" tools:node="remove" />
