@@ -1387,7 +1387,7 @@ function energyHtml(k) {
 on('energy-how', () => {
   const k = todayKey(), e = energyDay(k), miss = energyMissing(), list = a => a.length === 1 ? a[0] : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
   openSheet(`<div class="stack"><p class="small">The full estimate of energy out needs your ${list(miss)} (You › Body and You › Goals and your day). Until then only what you logged is shown${e.kg ? ', with the energy of movement from your weight' : ''}. No weight is ever assumed.</p>
-  <span class="eyebrow">Movement logged today</span><div class="facts">${energyRows(e)}</div></div>`, { title: 'Energy in and out', label: 'How energy in and out is worked out' });
+  <span class="eyebrow">Movement logged today</span><div class="facts">${energyRows(e)}</div>${e.sleep ? `<p class="small">Sleep you noted: ${e.sleep} h. Sleep is part of resting energy, which covers the whole day, so it is shown for the picture and adds no energy of its own.</p>` : ''}</div>`, { title: 'Energy in and out', label: 'How energy in and out is worked out' });
 });
 function eveningLineHtml() {
   if (!mods().mind || nowMins() < 18 * 60) return '';
