@@ -350,7 +350,7 @@ table.t th,table.t td{padding:8px 6px;border-bottom:1px solid var(--hair2);text-
 <script>
 'use strict';
 /* ================= Prakash ================= */
-const VERSION = '1.19.3';
+const VERSION = '1.20.0';
 const KEY = 'sadhana-v1';            // kept so existing data carries over (the guest workspace)
 /* 1.17.0: a signed-in account has its own workspace on this phone, beside the guest one. Guest data is never overwritten by it. */
 const WS_KEY = 'prakash-ws-active', ACCT_PREFIX = 'prakash-acct-';
@@ -994,6 +994,8 @@ function validatePlan(raw, setup, source) {
   // balance across the week: squat, hinge, push and pull all present (twice when there are 2+ days)
   const k = Math.min(2, str.length || 1), count = p => str.reduce((a, s) => a + s.ex.filter(e => !e.optional && p.includes((catOf(e.cat) || {}).pattern)).length, 0);
   [['squat or lunge', ['squat']], ['hip hinge', ['hinge']], ['push', ['hpush', 'vpush']], ['pull', ['hpull', 'vpull']]].forEach(([w, p]) => { if (count(p) < k) E('The plan needs at least ' + k + ' ' + w + ' exercise' + (k > 1 ? 's' : '') + ' across the week; it has ' + count(p) + '.'); });
+  // 5 days: six sessions would mean a pattern on four of five days. Refuse concentration, not volume, so the week can recover.
+  if (str.length >= 5) { const ses = p => str.filter(s => s.ex.some(e => !e.optional && p.includes((catOf(e.cat) || {}).pattern))).length; MAIN_PATTERNS.forEach(p => { if (ses([p]) > 3) E('With ' + str.length + ' days, ' + PATTERN_WORD[p].toLowerCase() + ' lands in ' + ses([p]) + ' sessions. It can be in at most 3 of them, so the week can recover.'); }); }
   MAIN_PATTERNS.forEach(p => { const sets = str.reduce((a, s) => a + s.ex.filter(e => (catOf(e.cat) || {}).pattern === p).reduce((b, e) => b + e.sets, 0), 0); if (sets > 18) E('More than 18 weekly sets of ' + PATTERN_WORD[p].toLowerCase() + ' is outside Prakash’s limits.'); });
   if (setup) str.forEach(s => { const m = estMinutes(sessionRx(s, { required: true })); if (m > Math.round(+setup.minutes * 1.15)) E(s.name + ' would take about ' + m + ' minutes with full rests, longer than the ' + setup.minutes + ' you chose.'); });
   if (errs.length) return { errs };
@@ -1026,13 +1028,13 @@ function genUserBlock(setup, sendNote) {
 }
 function genPrompt(setup, sendNote) {
   const cat = genCatalogue(setup).map(c => c.id + ' | ' + c.name + ' | ' + PATTERN_WORD[c.pattern] + ' | ' + c.role + ' | measured in ' + { kg: 'reps (with load)', reps: 'reps', sec: 'seconds', min: 'minutes', kgm: 'metres (with load)' }[c.unit] + (c.uni || c.side ? ' | each side' : '')).join('\n');
-  const four = +setup.days === 4;
+  const four = +setup.days === 4, five = +setup.days >= 5;
   return [
     'You draft ONE complete, stable strength-training block as JSON for a phone app. Not a menu of options and not random daily workouts.',
     'Safety rules, always: no maximum or one-rep-max testing, no sets to failure, no AMRAP, never ask for breath-holding; steady breathing, manageable loads, unhurried rests. Main lifts usually 2 to 4 sets in moderate ranges such as 8-12 where suitable; do not force one range on every exercise.',
     'Do not diagnose, interpret or give treatment advice about any note from the user. Do not repeat or expand on the note. Do not promise spot reduction, body-fat results or dates.',
     'Goal changes emphasis and dose, never the balance: every week must include squat or lunge, hip hinge, push and pull. ' + (setup.goal === 'fat_loss_keep_strength' ? 'For fat loss while keeping strength: manageable volume, mostly 8-12 reps on main lifts, enough to keep strength and muscle.' : setup.goal === 'build_muscle' ? 'For building muscle: moderate volume, mostly 8-15 reps.' : setup.goal === 'none' ? 'No particular goal was chosen: a balanced, moderate block, mostly 8-12 reps on main lifts.' : 'For general strength: main lifts mostly 5-8 reps with full rests.'),
-    four ? 'Four strength days were chosen: give four real strength sessions in a coherent structure (for example two upper and two lower, or two pairs of full-body sessions). Do not make an easy or recovery day count as one of the four.' : 'Use ' + setup.days + ' full-body strength sessions, each with squat or lunge, hinge, push and pull where the kit allows.',
+    four ? 'Four strength days were chosen: give four real strength sessions in a coherent structure (for example two upper and two lower, or two pairs of full-body sessions). Do not make an easy or recovery day count as one of the four.' : five ? 'Five strength days were chosen: split the week so no single session is full body. Use a structure such as upper / lower / push / pull / legs, or two pairs of upper-lower plus one whole-body day. Every pattern must appear across the week, but no pattern should appear in more than three sessions, and at least one session should be marked lighter. Do not make an easy or recovery day count as one of the five.' : 'Use ' + setup.days + ' full-body strength sessions, each with squat or lunge, hinge, push and pull where the kit allows.',
     setup.recovery ? 'Also add ONE optional session of kind "recovery" with only easy walking and/or mobility (no conditioning, no load).' : 'Do not add a recovery session.',
     'Session length about ' + setup.minutes + ' minutes INCLUDING an 8-minute warm-up, full rests and both sides of one-sided work. ' + (+setup.minutes <= 35 ? 'Use 4 to 6 exercises per strength session.' : 'Use 4 to 8 exercises per strength session.') + ' Mark accessory and core work optional when it can be skipped. Give realistic estimated_minutes; it is an estimate, not a guarantee.',
     'Rest: main lifts 90-180 seconds, others 45-120. reps_in_reserve: main lifts 2 or 3, others 1 to 3. Use only exercise ids from this list (id | name | pattern | role | measured in):',
@@ -3833,8 +3835,10 @@ function weekMirrorHtml(keys, q) {
   if (mods().food && fd.length) { const es = fd.map(k => energyDay(k)), ein = sum(es, e => e.in) / es.length, full = es.every(e => e.full), eout = full ? sum(es, e => e.out) / es.length : null;
     rows.push(row('Energy', fd.length + ' of ' + n + (n === 1 ? ' day' : ' days') + ' logged', 'avg in ' + big(ein) + ' kcal' + (full ? ' · out ~' + big(eout) + ' kcal (estimate)<br>difference ' + (ein - eout > 0 ? '+' : ein - eout < 0 ? '−' : '±') + big(Math.abs(ein - eout)) + ' a day, over the logged days' : '<br>out needs your ' + energyMissing().join(', ')))); }
   // training and walking
-  const wos = S.workouts.filter(w => past.includes(w.date)), plan = +p.trainingDays || 3, walk = sum(days, d => +d.walkMin || 0);
-  if (mods().train) rows.push(row('Training', wos.length + (wos.length === 1 ? ' workout' : ' workouts') + (wos.length ? ' · ' + sum(wos, w => +w.durationMin || 0) + ' min' : ''), (q ? '' : 'plan ' + (plan >= 4 ? '3 + an easy day' : plan) + ' a week' + (plan ? ' (' + pct(wos.length, Math.min(plan, 3)) + ')' : '') + '<br>') + (walk ? walk + ' min walking' : 'no walking logged')));
+  // the target is the accepted plan's own day count first: a 5-day plan must not be scored out of 3
+  const activePlan = TR().active, plan = +(activePlan && activePlan.setup && activePlan.setup.days) || +p.trainingDays || 3;
+  const wos = S.workouts.filter(w => past.includes(w.date)), walk = sum(days, d => +d.walkMin || 0);
+  if (mods().train) rows.push(row('Training', wos.length + (wos.length === 1 ? ' workout' : ' workouts') + (wos.length ? ' · ' + sum(wos, w => +w.durationMin || 0) + ' min' : ''), (q ? '' : 'plan ' + plan + ' a week' + (plan ? ' (' + pct(wos.length, plan) + ')' : '') + '<br>') + (walk ? walk + ' min walking' : 'no walking logged')));
   // steps
   const sd = days.filter(d => +d.steps > 0), sa = sd.length ? sum(sd, d => +d.steps) / sd.length : null, sT = !q && tgt('stepsTarget');
   rows.push(row('Steps', sa == null ? 'nothing logged' : 'avg ' + big(sa), sa == null ? '' : 'over ' + sd.length + ' day' + (sd.length === 1 ? '' : 's') + (sT ? ' · target ' + big(sT) + ' (' + pct(sa, sT) + ')' : '')));
@@ -4318,11 +4322,28 @@ on('wo-del', b => { const ix = S.workouts.findIndex(w => w.id === b.dataset.id);
 
 /* ---------- Train home ---------- */
 function exLines(exs) { return `<ul class="list" style="margin:0">${exs.map(rx => { const c = catOf(rx.cat) || { name: rx.cat }, l = lastLine(c.name, rx.cat); return `<li class="li" style="min-height:0;padding:8px 0"><div class="t"><strong style="font-weight:500">${esc(c.name)}${rx.optional ? ' <span class="tiny" style="font-weight:400">· optional</span>' : ''}</strong><span>${esc(rxText(rx))}${l ? ' · last: ' + esc(l) : ' · first time'}</span></div></li>`; }).join('')}</ul>`; }
+/* the week so far, against the plan's own day count. Shown before the gap is found on Sunday. */
+function weekTrainStrip(p) {
+  const target = +((p.setup || {}).days) || 0; if (!target) return '';
+  const t = todayKey(), wk = weekKeys(t), done = new Set(S.workouts.filter(w => wk.includes(w.date)).map(w => w.date));
+  const n = wk.filter(k => done.has(k) && k <= t).length;
+  const dots = wk.map(k => { const hit = done.has(k), past = k < t, today = k === t; return `<span style="width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:11px;border:1px solid ${hit ? 'var(--green)' : 'var(--hair)'};background:${hit ? 'var(--green)' : 'transparent'};color:${hit ? 'var(--green-ink)' : 'var(--ink3)'};opacity:${!hit && past ? .55 : 1};font-weight:${today ? 700 : 400}">${WD[dateOf(k).getDay()].slice(0, 2)}</span>`; }).join('');
+  return `<div class="stack" style="gap:6px"><span class="tiny" style="margin:0">This week: ${n} of ${target}${n >= target ? ' · done' : ''}</span><div style="display:flex;gap:8px" aria-hidden="true">${dots}</div></div>`;
+}
+/* spaced by feel: after a Hard answer on a main lift yesterday, four or more days a week needs a plain warning, not a silent queue. */
+function spacingNote(p, nx) {
+  const y = addDays(todayKey(), -1), w = S.workouts.filter(x => x.date === y && !x.manual).pop();
+  if (!w || !w.exercises) return '';
+  const hard = w.exercises.filter(e => e.feel === 'Hard' && ((catOf(e.cat || e.name) || {}).role === 'main')).length;
+  if (!hard) return '';
+  return `<p class="tiny" style="margin:0">Yesterday was marked Hard on ${hard} main lift${hard === 1 ? '' : 's'}. Back-to-back days are fine at this load, but if today feels heavy, today is the day to take it lighter.</p>${T0Lighter(p) ? '' : `<button class="btn" data-a="tr-view" data-v="lighter">Preview a lighter week</button>`}`;
+}
+function T0Lighter(p) { const L = TR().lighter; return !!(L && L.planId === p.id && L.left > 0); }
 function nextCardHtml() {
   const T0 = TR(), p = T0.active, nx = nextSession();
   if (p && nx) {
     const full = rxForToday(nx), est = estMinutes(full.filter(r => !r.optional)), sh = shortVersion(rxForToday(nx)), canShort = estMinutes(sh) <= est - 5;   // offered only when it saves real time
-    return `<section class="card now stack" style="gap:8px"><span class="eyebrow">Next</span><h2>${esc(nx.name)}</h2><p class="tiny" style="margin:0">About ${est} min with full rests (estimate)${T0.lighter && T0.lighter.planId === p.id ? ' · lighter week, ' + T0.lighter.left + ' left' : ''}</p>${exLines(full)}<button class="btn primary big" data-a="wo-start-plan" data-sid="${esc(nx.id)}">Warm up and start</button>${canShort ? `<button class="btn" data-a="wo-start-plan" data-sid="${esc(nx.id)}" data-short="1">Short version · ${sh.length} exercises · ~${estMinutes(sh)} min</button>` : ''}</section>`;
+    return `<section class="card now stack" style="gap:8px"><span class="eyebrow">Next</span><h2>${esc(nx.name)}</h2><p class="tiny" style="margin:0">About ${est} min with full rests (estimate)${T0.lighter && T0.lighter.planId === p.id ? ' · lighter week, ' + T0.lighter.left + ' left' : ''}</p>${weekTrainStrip(p)}${exLines(full)}${spacingNote(p, nx)}<button class="btn primary big" data-a="wo-start-plan" data-sid="${esc(nx.id)}">Warm up and start</button>${canShort ? `<button class="btn" data-a="wo-start-plan" data-sid="${esc(nx.id)}" data-short="1">Short version · ${sh.length} exercises · ~${estMinutes(sh)} min</button>` : ''}</section>`;
   }
   if (T0.draft) return `<section class="card now stack" style="gap:8px"><span class="eyebrow">Your plan</span><h2>A draft is ready to review</h2><p class="small muted" style="margin:0">Nothing changes until you choose Use this plan.</p><button class="btn primary big" data-a="tr-view" data-v="review">Review the draft</button></section>`;
   return `<section class="card now stack" style="gap:8px"><span class="eyebrow">Your plan</span><h2>No training plan yet</h2><p class="small muted" style="margin:0">Answer a few questions about your goal, days and kit. An AI drafts one plan; you review it and choose whether to use it.</p><button class="btn primary big" data-a="plan-setup">Create my plan</button>${S.myDays.length ? '<button class="btn" data-a="tr-view" data-v="fromdays">Or make a plan from your own days</button>' : ''}</section>`;
@@ -4374,7 +4395,7 @@ R.train = function () {
 const EARLIER_GYM = { kit: ['barbell', 'rack', 'bench', 'cable', 'dumbbells', 'kettlebell', 'step', 'bands'], kb: '20', text: 'Rack and barbell, adjustable bench, plate-loaded high/low cable machine, adjustable and fixed dumbbells, a 20 kg kettlebell, about 100 kg of plates in total, a step and resistance bands.' };
 function hadStockPlan() { return S.workouts.some(w => LEGACY_DAYS[w.dayId] || LEGACY_DAYS[w.plan]); }
 let pf = null;   // the setup being edited; saved to TR().setup only on Continue
-function blankSetup() { return { goal: '', days: 3, minutes: 45, experience: '', recovery: true, kit: {}, loads: { bar: '', plates: '', db: '', dbBasis: '', kb: '', cable: '' }, leaveOut: {}, notes: '', age: ageOf(S.profile.dob) || '', ageSend: false, confirmed: false }; }
+function blankSetup() { const prev = TR().active && TR().active.setup; return { goal: '', days: prev && prev.days >= 2 ? prev.days : 3, minutes: 45, experience: '', recovery: true, kit: {}, loads: { bar: '', plates: '', db: '', dbBasis: '', kb: '', cable: '' }, leaveOut: {}, notes: '', age: ageOf(S.profile.dob) || '', ageSend: false, confirmed: false }; }
 on('plan-setup', () => { pf = JSON.parse(JSON.stringify(TR().setup || blankSetup())); pf.confirmed = false; genState = null; go('train', 'setup'); });
 function chipRow(k, opts, cur, label) { return `<div><span class="lab">${label}</span><div class="chips" role="group" aria-label="${esc(label)}">${opts.map(o => `<button class="chip" data-a="pf-set" data-k="${k}" data-v="${o[0]}" aria-pressed="${String(cur) === String(o[0])}">${o[1]}</button>`).join('')}</div></div>`; }
 function setupPlanHtml() {
@@ -4384,7 +4405,7 @@ function setupPlanHtml() {
   const loadField = (id, label, val, ph, hint) => `<div><label class="lab" for="${id}">${label}</label><input class="input" id="${id}" data-pl="${id.slice(3)}" autocomplete="off" value="${esc(val || '')}" placeholder="${ph}">${hint ? `<p class="tiny" style="margin:4px 0 0">${hint}</p>` : ''}</div>`;
   return `<div class="stack">${backBar('Move', 'plan-setup-back')}<h1>Your plan</h1><p class="muted small">A few questions. Nothing is sent anywhere from this page.</p>
   <section class="card stack">${chipRow('goal', Object.entries(GOALS), pf.goal, 'Goal')}
-  ${chipRow('days', [[2, '2'], [3, '3'], [4, '4']], pf.days, 'Strength days a week')}
+  ${chipRow('days', [[2, '2'], [3, '3'], [4, '4'], [5, '5']], pf.days, 'Strength days a week')}
   ${chipRow('minutes', [[30, '30 min'], [45, '45 min'], [60, '60 min'], [75, '75 min']], pf.minutes, 'Session length, warm-up and rests included')}
   ${chipRow('experience', [['new', 'New to lifting'], ['some', 'Some experience'], ['exp', 'Experienced']], pf.experience, 'Experience')}
   ${chipRow('recovery', [[true, 'Yes'], [false, 'No']], pf.recovery, 'An optional walking and mobility day')}</section>
@@ -5898,6 +5919,7 @@ function aboutHtml() {
   <section class="card stack" style="gap:8px"><h2>Why a mirror</h2><p class="small">In Kashmir Shaivism, <i>prakāśa</i> is light: the plain awareness in which everything shows itself. <i>Vimarśa</i> is that light knowing itself, the way a mirror shows a face without adding to it.</p><p class="small">Prakash tries to do only the second part. It shows your day back to you, numbers included: what you ate, how you moved, when you sat. The numbers are there to be seen, not to grade you. The seeing is yours.</p><p class="small">What looks through all of this, the seeing itself, Kashmir Shaivism calls Shiva. Prakash doesn’t show that. It only leaves room for it.</p></section>
   <section class="card stack" style="gap:8px"><p class="small">Eat, move, sit, pray, listen, write. Six ways of looking at the same day. None of it is a course and none of it needs finishing.</p></section>
   <details class="fold card" style="padding:0 16px"><summary>What’s new</summary><ul class="small" style="padding-left:20px;margin:0 0 14px;display:flex;flex-direction:column;gap:6px">
+  <li>1.20.0, five days a week: Your plan can now be drafted for five strength days. Five is split across the week (upper, lower, push, pull, legs) so no session is full body and no pattern lands on more than three of the five days. Next shows “This week: 3 of 5” with a strip of the week’s days, so a gap shows before Sunday. If yesterday was marked Hard on a main lift, Next says so and offers the lighter week. The week looked back on counts against your plan’s own day count instead of always three.</li>
   <li>1.19.3: sleep you note now shows on the Energy card, with a line saying it is part of resting energy and adds none of its own. Talks on the Android app keep playing with the screen off.</li>
   <li>1.19.2, Sunday: the week looked back on now opens on Sunday morning, from 6:00, and includes Sunday itself. The weekly weigh-in comes first, in the morning, and is not asked again in the evening. Nothing you saved has changed.</li>
   <li>1.19.1, the pause: the Stop no longer arrives by itself, as a card on Today or as a notification. The pause is there when you open it yourself (Sit, Through the day), and its words are plain statements and open offers. Nothing you saved has changed.</li>
